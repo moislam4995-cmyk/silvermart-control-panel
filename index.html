@@ -63,10 +63,12 @@
             <select id="ranking-target"><option value="">Select a member</option></select>
             <label for="ranking-role">New planned rank</label>
             <select id="ranking-role"><option value="">Select a planned rank</option></select>
-            <button id="review-ranking" class="primary" type="button">Review rank change</button>
+            <button id="review-ranking" class="primary" type="button">Submit ranking request</button>
             <div id="ranking-preview" class="ranking-preview" hidden role="status"></div>
           </div>
-          <p class="member-footnote">Your planned rank structure is shown here. Roblox group ranks that have not yet been created cannot be assigned.</p>
+          <div class="panel ranking-panel"><div class="panel-title"><div><h2>Ranking requests</h2><p>Pending requests need a decision from a different HR member.</p></div></div><div id="ranking-message" class="ranking-message" role="status"></div><div id="ranking-requests" class="ranking-records">Loading ranking requests…</div></div>
+          <div class="panel ranking-panel"><div class="panel-title"><div><h2>Ranking audit log</h2><p>Submissions and decisions recorded by the website.</p></div></div><div id="ranking-audit" class="ranking-records">Loading audit log…</div></div>
+          <p class="member-footnote">Approved requests are recorded as ready for Roblox ranking. They do not change Roblox group ranks automatically.</p>
         </div>
       </section>
       <div class="notice" id="setup-notice"><span>i</span><div><b>Secure Roblox account verification</b><p>Sign in by proving ownership of your Roblox account. No government ID or Roblox OAuth application is needed.</p></div></div>
