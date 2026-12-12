@@ -82,6 +82,7 @@ async function loadAttendance(sessionId, target){
     });
   }catch(error){target.textContent=error.message}
 }
+let sessionStatusFilter="all", sessionSearchTerm="";
 async function loadSessions(){
   const box=document.getElementById("sessions-list"), form=document.getElementById("session-form"), access=document.getElementById("sessions-access-denied");
   const canHost=!!(currentUser&&currentUser.canHostSessions);
@@ -93,7 +94,13 @@ async function loadSessions(){
     const data=await response.json();if(!response.ok)throw new Error(data.error||"Could not load sessions.");
     box.replaceChildren();
     if(!data.sessions.length){box.textContent="No training sessions have been scheduled yet.";return}
-    data.sessions.forEach(item=>{
+    const visibleSessions=data.sessions.filter(item=>{
+      const statusMatch=sessionStatusFilter==="all"||item.status===sessionStatusFilter;
+      const searchable=[item.title,item.track,item.host_username,item.assistant_username,item.notes].join(" ").toLowerCase();
+      return statusMatch&&searchable.includes(sessionSearchTerm);
+    });
+    if(!visibleSessions.length){box.textContent="No sessions match these filters.";return}
+    visibleSessions.forEach(item=>{
       const row=document.createElement("div");row.className="ranking-record";
       const details=document.createElement("div");details.className="ranking-record-details";
       const title=document.createElement("b");title.textContent=item.title+" · "+item.track;
@@ -163,6 +170,8 @@ document.getElementById("session-form").addEventListener("submit",async e=>{
   finally{button.disabled=false}
 });
 document.getElementById("refresh-sessions").addEventListener("click",loadSessions);
+document.getElementById("session-status-filter").addEventListener("change",event=>{sessionStatusFilter=event.target.value;loadSessions()});
+document.getElementById("session-search").addEventListener("input",event=>{sessionSearchTerm=event.target.value.trim().toLowerCase();loadSessions()});
 
 function loadRankingWorkspace(){
   const denied=document.getElementById("ranking-denied"),workspace=document.getElementById("ranking-workspace");
