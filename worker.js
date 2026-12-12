@@ -165,7 +165,7 @@ async function handle(request, env) {
     if (!session || session.expiresAt < Date.now()) return json({error:"Please sign in."},401);
     try {
       const role = await getGroupRole(session.userId);
-      if (!role || role.rank < 151) return json({error:"HR Officer rank or above is required."},403);
+      if (!role || role.rank < 51) return json({error:"HR Officer rank or above is required."},403);
       if (!env.DB) return json({error:"Ranking database is not connected yet. Connect a Cloudflare D1 database binding named DB."},503);
       const requests = await env.DB.prepare("SELECT * FROM ranking_requests ORDER BY created_at DESC LIMIT 100").all();
       const audit = await env.DB.prepare("SELECT * FROM ranking_audit ORDER BY created_at DESC LIMIT 100").all();
@@ -178,7 +178,7 @@ async function handle(request, env) {
     if (!session || session.expiresAt < Date.now()) return json({error:"Please sign in."},401);
     try {
       const role = await getGroupRole(session.userId);
-      if (!role || role.rank < 151) return json({error:"HR Officer rank or above is required."},403);
+      if (!role || role.rank < 51) return json({error:"HR Officer rank or above is required."},403);
       if (!env.DB) return json({error:"Ranking database is not connected yet. Connect a Cloudflare D1 database binding named DB."},503);
       const body = await request.json(), targetUserId = String(body.targetUserId||"").trim(), targetRank = Number(body.targetRank);
       if (!/^\d{1,20}$/.test(targetUserId)) return json({error:"Select a valid group member."},400);
@@ -203,7 +203,7 @@ async function handle(request, env) {
     if (!session || session.expiresAt < Date.now()) return json({error:"Please sign in."},401);
     try {
       const role = await getGroupRole(session.userId);
-      if (!role || role.rank < 151) return json({error:"HR Officer rank or above is required."},403);
+      if (!role || role.rank <= 150) return json({error:"HR Officer rank or above is required."},403);
       if (!env.DB) return json({error:"Ranking database is not connected yet. Connect a Cloudflare D1 database binding named DB."},503);
       const body = await request.json(), decision = String(body.decision||"");
       if (!["approved","rejected"].includes(decision)) return json({error:"Choose approve or reject."},400);
@@ -224,7 +224,7 @@ async function handle(request, env) {
     if (!session || session.expiresAt < Date.now()) return json({authenticated:false});
     return json({authenticated:true,user:{
       userId:session.userId,username:session.username,displayName:session.displayName,
-      profile:session.profile,roleName:session.roleName,rank:session.rank,isStaff:session.rank >= 3,canRank:session.rank >= 151
+      profile:session.profile,roleName:session.roleName,rank:session.rank,isStaff:session.rank >= 3,canRank:session.rank >= 51,canApproveRank:session.rank > 150
     }});
   }
 
