@@ -1,0 +1,8 @@
+name = "silvermart-control-panel"
+main = "worker.js"
+compatibility_date = "2026-12-12"
+
+[assets]
+directory = "."
+binding = "ASSETS"
+run_worker_first = ["/auth/*", "/api/*"]
