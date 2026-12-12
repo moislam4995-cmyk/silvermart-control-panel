@@ -101,7 +101,8 @@ async function handle(request, env) {
       const profileResponse = await fetch("https://users.roblox.com/v1/users/" + encodeURIComponent(challenge.userId), {headers:{"Accept":"application/json"}});
       if (!profileResponse.ok) throw new Error("Profile lookup failed");
       const profile = await profileResponse.json();
-      if (typeof profile.description !== "string" || !profile.description.includes(challenge.code)) {
+      const verificationToken = String(challenge.code).split("-").pop();
+      if (typeof profile.description !== "string" || !profile.description.includes(verificationToken)) {
         return json({error:"We couldn't find your verification code in that Roblox profile description yet. Save your profile changes and try again."},400);
       }
       const role = await getGroupRole(challenge.userId);
