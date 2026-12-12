@@ -9,3 +9,5 @@
 
 /* Respect the HTML hidden attribute even on elements with explicit display styles. */
 [hidden]{display:none!important}
+
+.ranking-view{margin-top:18px}.ranking-panel{max-width:760px}.ranking-panel label{display:block;font-size:11px;font-weight:700;margin:14px 0 6px}.ranking-panel input,.ranking-panel select{display:block;width:100%;background:#0b1423;border:1px solid #3a4b65;border-radius:8px;padding:12px;color:#fff;font:inherit}.ranking-panel .primary{margin-top:16px}.ranking-notice{background:#17243a;border:1px solid #344667;border-radius:10px;padding:15px 17px;margin-bottom:16px}.ranking-notice b{font-size:12px}.ranking-notice p{font-size:11px;color:#a9b8ce;margin:4px 0 0}.ranking-preview{margin-top:14px;padding:13px;background:#0d192a;border:1px solid #435675;border-radius:8px;color:#dce5f5;font-size:11px}
