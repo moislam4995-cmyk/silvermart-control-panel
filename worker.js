@@ -98,12 +98,24 @@ async function handle(request, env) {
     const challenge = await unseal(cookie(request,CHALLENGE_COOKIE),env.SESSION_SECRET);
     if (!challenge || challenge.expiresAt < Date.now()) return json({error:"Your verification code has expired. Start again to get a new one."},400,{"Set-Cookie":clearCookie(CHALLENGE_COOKIE)});
     try {
-      const profileResponse = await fetch("https://users.roblox.com/v1/users/" + encodeURIComponent(challenge.userId), {headers:{"Accept":"application/json"}});
-      if (!profileResponse.ok) throw new Error("Profile lookup failed");
-      const profile = await profileResponse.json();
-      const verificationToken = String(challenge.code).split("-").pop();
-      if (typeof profile.description !== "string" || !profile.description.includes(verificationToken)) {
-        return json({error:"We couldn't find your verification code in that Roblox profile description yet. Save your profile changes and try again."},400);
+      let profile = null;
+      const profileUrl = "https://users.roblox.com/v1/users/" + encodeURIComponent(challenge.userId);
+      for (let attempt = 0; attempt < 4; attempt++) {
+        const profileResponse = await fetch(profileUrl + "?_=" + Date.now(), {
+          headers:{"Accept":"application/json","Cache-Control":"no-cache","Pragma":"no-cache"},
+          cf:{cacheTtl:0,cacheEverything:false}
+        });
+        if (!profileResponse.ok) throw new Error("Profile lookup failed");
+        profile = await profileResponse.json();
+        const verificationToken = String(challenge.code).split("-").pop().toUpperCase();
+        const description = typeof profile.description === "string" ? profile.description.toUpperCase().replace(/\\s/g,"") : "";
+        if (description.includes(verificationToken)) break;
+        if (attempt < 3) await new Promise(resolve => setTimeout(resolve, 1500));
+      }
+      const verificationToken = String(challenge.code).split("-").pop().toUpperCase();
+      const description = typeof profile?.description === "string" ? profile.description.toUpperCase().replace(/\\s/g,"") : "";
+      if (!description.includes(verificationToken)) {
+        return json({error:"Roblox has not updated your public profile description yet. Wait a minute, then press Verify again."},400);
       }
       const role = await getGroupRole(challenge.userId);
       if (!role || role.rank < 3) return json({error:"This account no longer meets Silvermart access requirements."},403,{"Set-Cookie":clearCookie(CHALLENGE_COOKIE)});
