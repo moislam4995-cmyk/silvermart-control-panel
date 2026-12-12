@@ -48,6 +48,32 @@
         <p class="member-footnote">Live group data from Roblox. This directory is currently read-only.</p>
       </section>
 
+      <section id="sessions-view" class="sessions-view" hidden>
+        <div id="sessions-access-denied" class="ranking-notice" hidden>
+          <b>Training session access</b><p>Sign in with a Silvermart account to view scheduled sessions. Only HR Officer (rank 151+) and above can create sessions.</p>
+        </div>
+        <div id="sessions-workspace">
+          <div class="panel sessions-panel">
+            <div class="panel-title"><div><h2>Schedule a training session</h2><p>Create a session in the separate Roblox Training Centre.</p></div><small>HR OFFICER AND ABOVE</small></div>
+            <form id="session-form">
+              <label for="session-title">Training name</label>
+              <input id="session-title" maxlength="70" required placeholder="e.g. Store Colleague Training">
+              <label for="session-track">Training pathway</label>
+              <select id="session-track" required><option value="Store Colleague">Store Colleague</option><option value="Security">Security</option><option value="Other">Other</option></select>
+              <label for="session-start">Date and time</label>
+              <input id="session-start" type="datetime-local" required>
+              <label for="session-assistant">Assistant username (optional)</label>
+              <input id="session-assistant" maxlength="20" placeholder="Roblox username">
+              <label for="session-notes">Session notes (optional)</label>
+              <textarea id="session-notes" maxlength="500" rows="3" placeholder="Instructions or details for staff"></textarea>
+              <button id="session-submit" class="primary" type="submit">Schedule session</button>
+              <p id="session-message" class="ranking-message" role="status"></p>
+            </form>
+          </div>
+          <div class="panel sessions-panel"><div class="panel-title"><div><h2>Training schedule</h2><p>Upcoming and previous sessions.</p></div><button id="refresh-sessions" class="ranking-decision" type="button">Refresh</button></div><div id="sessions-list" class="ranking-records">Loading sessions…</div></div>
+          <p class="member-footnote">Scheduling is recorded on this website. It does not automatically launch a Roblox server or teleport players into the Training Centre.</p>
+        </div>
+      </section>
       <section id="ranking-view" class="ranking-view" hidden>
         <div id="ranking-denied" class="ranking-notice" hidden>
           <b>HR access required</b>
