@@ -83,13 +83,44 @@ function renderRankingMembers(){
   if([...select.options].some(o=>o.value===previous))select.value=previous;
 }
 document.getElementById("ranking-member").addEventListener("input",renderRankingMembers);
-document.getElementById("review-ranking").addEventListener("click",()=>{
-  const member=document.getElementById("ranking-target"),role=document.getElementById("ranking-role"),preview=document.getElementById("ranking-preview");
+document.getElementById("review-ranking").addEventListener("click",async()=>{
+  const member=document.getElementById("ranking-target"),role=document.getElementById("ranking-role"),preview=document.getElementById("ranking-preview"),message=document.getElementById("ranking-message");
   const selected=member.options[member.selectedIndex],target=plannedRanks.find(([rank])=>String(rank)===role.value);
   if(!member.value||!target){preview.hidden=false;preview.textContent="Choose a member and a planned rank first.";return}
-  preview.hidden=false;
-  preview.textContent="Review only: "+selected.dataset.username+" (current rank "+selected.dataset.rank+") → "+target[1]+" (planned rank "+target[0]+"). No Roblox ranking change has been made.";
+  const button=document.getElementById("review-ranking");button.disabled=true;message.textContent="Submitting request…";
+  try{await postJSON("/api/ranking/requests",{targetUserId:member.value,targetUsername:selected.dataset.username,targetRank:target[0]});preview.hidden=false;preview.textContent="Request submitted for "+selected.dataset.username+" → "+target[1]+". Another HR member must approve it.";message.textContent="Ranking request submitted.";await loadRankingData()}
+  catch(error){message.textContent=error.message}
+  finally{button.disabled=false}
 });
+async function loadRankingData(){
+  const requestsBox=document.getElementById("ranking-requests"),auditBox=document.getElementById("ranking-audit"),message=document.getElementById("ranking-message");
+  if(!requestsBox)return;
+  requestsBox.textContent="Loading ranking requests…";auditBox.textContent="Loading audit log…";
+  try{
+    const response=await fetch("/api/ranking/requests",{credentials:"same-origin",headers:{Accept:"application/json"}}),data=await response.json();
+    if(!response.ok)throw new Error(data.error||"Could not load ranking requests.");
+    requestsBox.replaceChildren();
+    if(!data.requests.length)requestsBox.textContent="No ranking requests yet.";
+    data.requests.forEach(item=>{
+      const row=document.createElement("div");row.className="ranking-record";
+      const details=document.createElement("div");details.className="ranking-record-details";
+      const title=document.createElement("b");title.textContent=item.target_username+" → "+item.target_role;
+      const sub=document.createElement("small");sub.textContent="Current: "+item.current_role+" ("+item.current_rank+") · Requested by "+item.requester_username+" · "+new Date(item.created_at).toLocaleString();
+      const status=document.createElement("span");status.className="ranking-status "+item.status;status.textContent=item.status.toUpperCase();
+      details.append(title,sub,status);row.append(details);
+      if(item.status==="pending"&&item.requester_user_id!==String(currentUser.userId)){
+        const actions=document.createElement("div");actions.className="ranking-actions";
+        ["approved","rejected"].forEach(decision=>{const button=document.createElement("button");button.type="button";button.className="ranking-decision";button.textContent=decision==="approved"?"Approve":"Reject";button.addEventListener("click",async()=>{button.disabled=true;try{await postJSON("/api/ranking/requests/"+encodeURIComponent(item.id)+"/decision",{decision});await loadRankingData()}catch(error){message.textContent=error.message;button.disabled=false}});actions.append(button)});
+        row.append(actions);
+      }else if(item.status==="pending"){const note=document.createElement("small");note.textContent="You cannot decide your own request.";row.append(note)}
+      requestsBox.append(row);
+    });
+    auditBox.replaceChildren();
+    if(!data.audit.length)auditBox.textContent="No ranking audit events yet.";
+    data.audit.forEach(item=>{const row=document.createElement("div");row.className="ranking-audit-row";const main=document.createElement("b");main.textContent=item.event.toUpperCase()+" · "+item.actor_username;const detail=document.createElement("small");detail.textContent=item.details+" · "+new Date(item.created_at).toLocaleString();row.append(main,detail);auditBox.append(row)});
+    message.textContent="";
+  }catch(error){requestsBox.textContent=error.message;auditBox.textContent="Audit log unavailable.";message.textContent=error.message}
+}
 
 document.getElementById("member-search").addEventListener("input",renderMembers);
 document.getElementById("load-more-members").addEventListener("click",()=>loadMembers(false));
