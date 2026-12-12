@@ -98,25 +98,26 @@ async function handle(request, env) {
     const challenge = await unseal(cookie(request,CHALLENGE_COOKIE),env.SESSION_SECRET);
     if (!challenge || challenge.expiresAt < Date.now()) return json({error:"Your verification code has expired. Start again to get a new one."},400,{"Set-Cookie":clearCookie(CHALLENGE_COOKIE)});
     try {
+      if (!env.ROBLOX_API_KEY) return json({error:"Server setup incomplete. Roblox profile verification is not configured."},503);
       let profile = null;
-      const profileUrl = "https://users.roblox.com/v1/users/" + encodeURIComponent(challenge.userId);
-      for (let attempt = 0; attempt < 4; attempt++) {
-        const profileResponse = await fetch(profileUrl + "?_=" + Date.now(), {
-          headers:{"Accept":"application/json","Cache-Control":"no-cache","Pragma":"no-cache"},
-          cf:{cacheTtl:0,cacheEverything:false}
-        });
-        if (!profileResponse.ok) throw new Error("Profile lookup failed");
-        profile = await profileResponse.json();
-        const verificationToken = String(challenge.code).split("-").pop().toUpperCase();
-        const description = typeof profile.description === "string" ? profile.description.toUpperCase().replace(/\\s/g,"") : "";
-        if (description.includes(verificationToken)) break;
-        if (attempt < 3) await new Promise(resolve => setTimeout(resolve, 1500));
+      const profileUrl = "https://apis.roblox.com/cloud/v2/users/" + encodeURIComponent(challenge.userId);
+      const profileResponse = await fetch(profileUrl, {
+        headers:{"Accept":"application/json","x-api-key":env.ROBLOX_API_KEY,"Cache-Control":"no-cache"}
+      });
+      if (!profileResponse.ok) {
+        const status = profileResponse.status;
+        return json({error: status === 401 || status === 403
+          ? "Roblox profile access was denied. Please check the API key permissions in Cloudflare and Roblox Creator Dashboard."
+          : "Roblox profile information could not be retrieved right now. Please try again."},502);
       }
+      profile = await profileResponse.json();
       const verificationToken = String(challenge.code).split("-").pop().toUpperCase();
-      const description = typeof profile?.description === "string" ? profile.description.toUpperCase().replace(/\\s/g,"") : "";
+      const about = typeof profile.about === "string" ? profile.about : "";
+      const description = (about || (typeof profile.description === "string" ? profile.description : "")).toUpperCase().replace(/\\s/g,"");
       if (!description.includes(verificationToken)) {
-        const profileIdMatches = String(profile?.id || "") === String(challenge.userId);
-        return json({error:"Roblox profile check did not match. Description returned: " + (description.length ? "yes (" + description.length + " characters)" : "no/empty") + ". Account matched: " + (profileIdMatches ? "yes" : "no") + ". Please tell support these details."},400);
+        return json({error: description.length
+          ? "We found your Roblox profile, but the verification code wasn't in its visible About section. Check that Bio visibility allows this profile to be read, save the About text, and try again."
+          : "Roblox did not return an About section for this account. Check Bio visibility is set to Everyone, save your profile, and try again."},400);
       }
       const role = await getGroupRole(challenge.userId);
       if (!role || role.rank < 3) return json({error:"This account no longer meets Silvermart access requirements."},403,{"Set-Cookie":clearCookie(CHALLENGE_COOKIE)});
