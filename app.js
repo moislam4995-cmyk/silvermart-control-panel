@@ -58,7 +58,7 @@ async function loadMembers(reset=false){
     const endpoint="/api/members"+(memberCursor?"?cursor="+encodeURIComponent(memberCursor):"");
     const response=await fetch(endpoint,{credentials:"same-origin",headers:{Accept:"application/json"}});
     const data=await response.json();if(!response.ok)throw new Error(data.error||"Could not load members.");
-    members=members.concat(data.members||[]);memberCursor=data.nextCursor||null;membersLoaded=true;renderMembers();
+    members=members.concat(data.members||[]);memberCursor=data.nextCursor||null;membersLoaded=true;renderMembers();if(document.getElementById("ranking-view")&&!document.getElementById("ranking-view").hidden)renderRankingMembers();
     more.hidden=!memberCursor;
   }catch(err){error.textContent=err.message;more.hidden=true}
   finally{more.disabled=false;more.textContent="Load more members"}
@@ -120,7 +120,7 @@ document.getElementById("confirm-verification").addEventListener("click",async()
 async function loadAccount(){
   const login=document.getElementById("login-link"), signed=document.getElementById("signed-in"), avatar=document.getElementById("avatar"), logout=document.getElementById("logout"), notice=document.getElementById("setup-notice");
   try{const response=await fetch("/api/me",{credentials:"same-origin",headers:{Accept:"application/json"}});const data=await response.json();
-    if(data.authenticated&&data.user){currentUser=data.user;login.hidden=true;signed.hidden=false;logout.hidden=false;signed.textContent=data.user.displayName+" · "+data.user.roleName;avatar.textContent=(data.user.displayName||"SM").slice(0,2).toUpperCase();if(notice){notice.querySelector("b").textContent="Signed in successfully";notice.querySelector("p").textContent="Welcome, "+data.user.displayName+". Your Silvermart role is "+data.user.roleName+" (rank "+data.user.rank+")."}}
+    if(data.authenticated&&data.user){currentUser=data.user;if(location.hash==="#ranking")loadRankingWorkspace();login.hidden=true;signed.hidden=false;logout.hidden=false;signed.textContent=data.user.displayName+" · "+data.user.roleName;avatar.textContent=(data.user.displayName||"SM").slice(0,2).toUpperCase();if(notice){notice.querySelector("b").textContent="Signed in successfully";notice.querySelector("p").textContent="Welcome, "+data.user.displayName+". Your Silvermart role is "+data.user.roleName+" (rank "+data.user.rank+")."}}
   }catch(error){console.warn("Account status unavailable",error)}
 }
 document.getElementById("logout").addEventListener("click",async()=>{await fetch("/auth/logout",{method:"POST",credentials:"same-origin"});location.reload()});
