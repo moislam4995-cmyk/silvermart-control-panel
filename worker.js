@@ -228,6 +228,24 @@ async function handle(request, env) {
       return json({ok:true,username:user.name});
     } catch (error) { return json({error:error.message||"Could not save attendance."},503); }
   }
+  const sessionDeleteMatch = url.pathname.match(/^\/api\/sessions\/([A-Za-z0-9_-]+)$/);
+  if (sessionDeleteMatch && request.method === "DELETE") {
+    if (!sameOrigin(request,url)) return json({error:"Invalid request origin."},403);
+    const session = await unseal(cookie(request,COOKIE),env.SESSION_SECRET);
+    if (!session || session.expiresAt < Date.now()) return json({error:"Please sign in."},401);
+    try {
+      const role = await getGroupRole(session.userId);
+      if (!role || role.rank < 240) return json({error:"Only Silvermart rank 240 and above can delete training sessions."},403);
+      if (!env.DB) return json({error:"Training database is not connected."},503);
+      const id = sessionDeleteMatch[1];
+      const existing = await env.DB.prepare("SELECT id FROM training_sessions WHERE id=?").bind(id).first();
+      if (!existing) return json({error:"Training session not found."},404);
+      await env.DB.prepare("DELETE FROM training_attendance WHERE session_id=?").bind(id).run();
+      const deleted = await env.DB.prepare("DELETE FROM training_sessions WHERE id=?").bind(id).run();
+      if (!deleted.meta?.changes) return json({error:"Training session could not be deleted. Refresh and try again."},409);
+      return json({ok:true});
+    } catch (error) { return json({error:error.message||"Could not delete the training session."},503); }
+  }
   const sessionStatusMatch = url.pathname.match(/^\/api\/sessions\/([A-Za-z0-9_-]+)\/status$/);
   if (sessionStatusMatch && request.method === "POST") {
     if (!sameOrigin(request,url)) return json({error:"Invalid request origin."},403);
@@ -310,7 +328,7 @@ async function handle(request, env) {
     if (!session || session.expiresAt < Date.now()) return json({authenticated:false});
     return json({authenticated:true,user:{
       userId:session.userId,username:session.username,displayName:session.displayName,
-      profile:session.profile,roleName:session.roleName,rank:session.rank,isStaff:session.rank >= 3,canRank:session.rank >= 51,canApproveRank:session.rank > 150,canHostSessions:session.rank >= 101
+      profile:session.profile,roleName:session.roleName,rank:session.rank,isStaff:session.rank >= 3,canRank:session.rank >= 51,canApproveRank:session.rank > 150,canHostSessions:session.rank >= 101,canDeleteSessions:session.rank >= 240
     }});
   }
 
