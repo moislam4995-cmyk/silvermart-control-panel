@@ -67,6 +67,16 @@ async function loadMembers(reset=false){
 }
 
 
+async function loadSessionActivity(sessionId,target){
+  target.textContent="Loading activity…";
+  try{
+    const response=await fetch("/api/sessions/"+encodeURIComponent(sessionId)+"/activity",{credentials:"same-origin",headers:{Accept:"application/json"}});
+    const data=await response.json();if(!response.ok)throw new Error(data.error||"Could not load session activity.");
+    target.replaceChildren();
+    if(!data.activity.length){target.textContent="No activity recorded yet.";return}
+    data.activity.forEach(item=>{const line=document.createElement("div");line.className="ranking-audit-row";const title=document.createElement("b");title.textContent=item.event.replaceAll("_"," ").toUpperCase();const meta=document.createElement("small");meta.textContent=item.details+" · "+item.actor_username+" ("+item.actor_role+") · "+new Date(item.created_at).toLocaleString();line.append(title,meta);target.append(line)});
+  }catch(error){target.textContent=error.message}
+}
 async function loadAttendance(sessionId, target){
   target.textContent="Loading attendance…";
   try{
@@ -141,6 +151,10 @@ async function loadSessions(){
         }
         row.append(actions);
       }
+      const activityPanel=document.createElement("div");activityPanel.className="attendance-panel";
+      const activityTitle=document.createElement("b");activityTitle.textContent="Session activity log";
+      const activityRecords=document.createElement("div");activityRecords.className="attendance-records";
+      activityPanel.append(activityTitle,activityRecords);row.append(activityPanel);loadSessionActivity(item.id,activityRecords);
       const attendancePanel=document.createElement("div");attendancePanel.className="attendance-panel";
       const attendanceTitle=document.createElement("b");attendanceTitle.textContent="Trainee attendance & results";
       const attendanceForm=document.createElement("form");attendanceForm.className="attendance-form";
