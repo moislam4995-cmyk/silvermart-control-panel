@@ -73,6 +73,7 @@ function loadRankingWorkspace(){
   const roleSelect=document.getElementById("ranking-role");
   if(roleSelect.options.length===1)plannedRanks.forEach(([rank,name])=>{const option=document.createElement("option");option.value=String(rank);option.textContent=name+" · "+rank;roleSelect.append(option)});
   renderRankingMembers();
+  loadRankingData();
 }
 function renderRankingMembers(){
   const search=document.getElementById("ranking-member").value.trim().toLowerCase();
