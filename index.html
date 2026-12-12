@@ -47,6 +47,28 @@
         <button id="load-more-members" class="primary load-more" type="button" hidden>Load more members</button>
         <p class="member-footnote">Live group data from Roblox. This directory is currently read-only.</p>
       </section>
+
+      <section id="ranking-view" class="ranking-view" hidden>
+        <div id="ranking-denied" class="ranking-notice" hidden>
+          <b>HR access required</b>
+          <p>The Ranking workspace is restricted to Human Resources Officer and higher. Your current Roblox group rank does not meet this requirement.</p>
+        </div>
+        <div id="ranking-workspace" hidden>
+          <div class="ranking-notice"><b>Authorised ranking workspace</b><p>You can review a member and prepare a rank change. Changes are not sent to Roblox until secure group-management access is connected.</p></div>
+          <div class="panel ranking-panel">
+            <div class="panel-title"><div><h2>Prepare a rank change</h2><p>Choose a current Silvermart member and their intended rank.</p></div><small>HR AND ABOVE</small></div>
+            <label for="ranking-member">Find member</label>
+            <input id="ranking-member" type="search" placeholder="Search Roblox username…">
+            <label for="ranking-target">Member</label>
+            <select id="ranking-target"><option value="">Select a member</option></select>
+            <label for="ranking-role">New planned rank</label>
+            <select id="ranking-role"><option value="">Select a planned rank</option></select>
+            <button id="review-ranking" class="primary" type="button">Review rank change</button>
+            <div id="ranking-preview" class="ranking-preview" hidden role="status"></div>
+          </div>
+          <p class="member-footnote">Your planned rank structure is shown here. Roblox group ranks that have not yet been created cannot be assigned.</p>
+        </div>
+      </section>
       <div class="notice" id="setup-notice"><span>i</span><div><b>Secure Roblox account verification</b><p>Sign in by proving ownership of your Roblox account. No government ID or Roblox OAuth application is needed.</p></div></div>
       <div class="stats">
         <article class="stat"><small>GROUP MEMBERS</small><strong>—</strong><p>Connect Roblox to load live data</p></article>
