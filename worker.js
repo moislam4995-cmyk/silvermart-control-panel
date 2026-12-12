@@ -191,6 +191,43 @@ async function handle(request, env) {
       return json({ok:true,id});
     } catch (error) { return json({error:error.message||"Could not schedule the session."},503); }
   }
+  const attendanceMatch = url.pathname.match(/^\/api\/sessions\/([A-Za-z0-9_-]+)\/attendance$/);
+  if (attendanceMatch && request.method === "GET") {
+    const session = await unseal(cookie(request,COOKIE),env.SESSION_SECRET);
+    if (!session || session.expiresAt < Date.now()) return json({error:"Please sign in."},401);
+    if (!env.DB) return json({error:"Training database is not connected."},503);
+    try {
+      const rows = await env.DB.prepare("SELECT * FROM training_attendance WHERE session_id=? ORDER BY updated_at DESC").bind(attendanceMatch[1]).all();
+      return json({attendance:rows.results||[]});
+    } catch { return json({error:"Attendance table is not set up. Run attendance-schema.sql in your D1 console."},503); }
+  }
+  if (attendanceMatch && request.method === "POST") {
+    if (!sameOrigin(request,url)) return json({error:"Invalid request origin."},403);
+    const session = await unseal(cookie(request,COOKIE),env.SESSION_SECRET);
+    if (!session || session.expiresAt < Date.now()) return json({error:"Please sign in."},401);
+    try {
+      const role = await getGroupRole(session.userId);
+      if (!role || role.rank < 101) return json({error:"Only Junior Manager (rank 101+) and above can record attendance."},403);
+      if (!env.DB) return json({error:"Training database is not connected."},503);
+      const sessionRow = await env.DB.prepare("SELECT id FROM training_sessions WHERE id=?").bind(attendanceMatch[1]).first();
+      if (!sessionRow) return json({error:"Training session not found."},404);
+      const body = await request.json();
+      const username = String(body.username||"").trim();
+      const attendance = String(body.attendance||"");
+      const result = String(body.result||"");
+      if (!/^[A-Za-z0-9_]{3,20}$/.test(username)) return json({error:"Enter a valid Roblox username."},400);
+      if (!["present","absent"].includes(attendance)) return json({error:"Choose present or absent."},400);
+      if (!["pending","passed","failed"].includes(result)) return json({error:"Choose pending, passed or failed."},400);
+      const user = await lookupUsername(username);
+      if (!user) return json({error:"Roblox username not found."},404);
+      const memberRole = await getGroupRole(user.id);
+      if (!memberRole) return json({error:"That account is not currently in Silvermart."},404);
+      const now = new Date().toISOString();
+      await env.DB.prepare("INSERT INTO training_attendance (id,session_id,trainee_user_id,trainee_username,attendance,result,notes,recorded_by_user_id,recorded_by_username,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(session_id,trainee_user_id) DO UPDATE SET trainee_username=excluded.trainee_username,attendance=excluded.attendance,result=excluded.result,recorded_by_user_id=excluded.recorded_by_user_id,recorded_by_username=excluded.recorded_by_username,updated_at=excluded.updated_at")
+        .bind(randomToken(18),attendanceMatch[1],String(user.id),user.name,attendance,result,String(body.notes||"").trim().slice(0,300),session.userId,session.username,now,now).run();
+      return json({ok:true,username:user.name});
+    } catch (error) { return json({error:error.message||"Could not save attendance."},503); }
+  }
   const sessionStatusMatch = url.pathname.match(/^\/api\/sessions\/([A-Za-z0-9_-]+)\/status$/);
   if (sessionStatusMatch && request.method === "POST") {
     if (!sameOrigin(request,url)) return json({error:"Invalid request origin."},403);
