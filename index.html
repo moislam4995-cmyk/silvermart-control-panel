@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b1120">
+  <meta name="description" content="Silvermart staff management control panel">
+  <title>Silvermart Control Panel</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar" id="sidebar">
+    <a class="brand" href="#overview"><span class="brand-mark">S</span><span><b>silvermart</b><small>CONTROL PANEL</small></span></a>
+    <p class="nav-caption">WORKSPACE</p>
+    <nav>
+      <a class="nav-link active" href="#overview" data-page="overview">▦ <span>Overview</span></a>
+      <a class="nav-link" href="#members" data-page="members">♙ <span>Members</span></a>
+      <a class="nav-link" href="#sessions" data-page="sessions">▣ <span>Training sessions</span></a>
+      <a class="nav-link" href="#shifts" data-page="shifts">◷ <span>Shifts</span></a>
+      <a class="nav-link" href="#activity" data-page="activity">⌁ <span>Activity</span></a>
+      <a class="nav-link" href="#ranking" data-page="ranking">⇧ <span>Ranking</span></a>
+      <a class="nav-link" href="#moderation" data-page="moderation">⚑ <span>Moderation</span></a>
+      <a class="nav-link" href="#logbook" data-page="logbook">▤ <span>Logbook</span></a>
+    </nav>
+    <p class="nav-caption management">MANAGEMENT</p>
+    <nav>
+      <a class="nav-link" href="#reports" data-page="reports">▧ <span>Reports</span></a>
+      <a class="nav-link" href="#integrations" data-page="integrations">⌘ <span>Integrations</span></a>
+      <a class="nav-link" href="#settings" data-page="settings">⚙ <span>Settings</span></a>
+    </nav>
+    <div class="sidebar-bottom"><i></i> Silvermart workspace <b>PREVIEW</b></div>
+  </aside>
+  <main>
+    <header class="topbar"><button id="menu" class="menu" aria-label="Open menu">☰</button><div class="breadcrumb">Silvermart <span>/</span> <b id="crumb">Overview</b></div><div class="top-right"><span class="preview-pill">DEVELOPMENT PREVIEW</span><span class="avatar">SM</span></div></header>
+    <section class="content">
+      <div class="welcome"><div><p class="eyebrow">STAFF WORKSPACE</p><h1 id="heading">Overview</h1><p class="muted" id="description">Your Silvermart operations at a glance.</p></div><button class="primary" id="create">＋ Create session</button></div>
+      <div class="notice"><span>i</span><div><b>Initial website preview</b><p>This dashboard is the first frontend build. Live Roblox sign-in, data storage and integrations still require secure backend setup.</p></div></div>
+      <div class="stats">
+        <article class="stat"><small>GROUP MEMBERS</small><strong>—</strong><p>Connect Roblox to load live data</p></article>
+        <article class="stat"><small>ACTIVE SESSIONS</small><strong>0</strong><p>No live session feed connected</p></article>
+        <article class="stat"><small>PENDING REVIEWS</small><strong>0</strong><p>Ranking and moderation queue</p></article>
+        <article class="stat"><small>STAFF ACTIVITY</small><strong>—</strong><p>Awaiting game-server events</p></article>
+      </div>
+      <div class="columns">
+        <article class="panel"><div class="panel-title"><div><h2>Quick access</h2><p>Common staff management tools</p></div><small>WORKSPACE</small></div>
+          <div class="quick-grid">
+            <button data-go="sessions"><i class="purple">▣</i><b>Training centre</b><span>Schedule sessions and assign trainers</span></button>
+            <button data-go="shifts"><i class="blue">◷</i><b>Shift management</b><span>Manage hosts and attendance</span></button>
+            <button data-go="members"><i class="green">♙</i><b>Staff directory</b><span>Find members and review roles</span></button>
+            <button data-go="logbook"><i class="amber">▤</i><b>Staff logbook</b><span>Review management records</span></button>
+          </div>
+        </article>
+        <article class="panel"><div class="panel-title"><div><h2>Roblox experiences</h2><p>Your experiences remain separate</p></div><small class="configured">CONFIGURED</small></div>
+          <div class="experience"><i>▣</i><div><b>Main Store</b><span>Place ID: 129013654859046</span></div><em>Not connected</em></div>
+          <div class="experience"><i>▦</i><div><b>Application Centre</b><span>Place ID: 81195466735417</span></div><em>Not connected</em></div>
+          <div class="experience"><i>🎓</i><div><b>Training Centre</b><span>Place ID: 125153926270809</span></div><em>Not connected</em></div>
+        </article>
+      </div>
+      <article class="panel activity"><div class="panel-title"><div><h2>Recent management activity</h2><p>Audit events will appear here once the backend is connected.</p></div><a href="#logbook" data-page="logbook">Open logbook →</a></div><div class="empty"><b>▤</b><strong>No activity recorded yet</strong><span>Connect Roblox event reporting to build your staff audit history.</span></div></article>
+      <footer>Silvermart Control Panel <span>•</span> Staff management workspace</footer>
+    </section>
+  </main>
+</div>
+<script src="app.js"></script>
+</body></html>
