@@ -176,7 +176,7 @@ async function handle(request, env) {
     if (!session || session.expiresAt < Date.now()) return json({error:"Please sign in."},401);
     try {
       const role = await getGroupRole(session.userId);
-      if (!role || role.rank < 151) return json({error:"Only HR Officer (rank 151+) and above can schedule training sessions."},403);
+      if (!role || role.rank < 101) return json({error:"Only Junior Manager (rank 101+) and above can schedule training sessions."},403);
       if (!env.DB) return json({error:"Training database is not connected. Add the sessions tables to the D1 database."},503);
       const body = await request.json();
       const title = String(body.title||"").trim().slice(0,70), track = String(body.track||"");
@@ -198,7 +198,7 @@ async function handle(request, env) {
     if (!session || session.expiresAt < Date.now()) return json({error:"Please sign in."},401);
     try {
       const role = await getGroupRole(session.userId);
-      if (!role || role.rank < 151) return json({error:"Only HR Officer (rank 151+) and above can manage training sessions."},403);
+      if (!role || role.rank < 101) return json({error:"Only Junior Manager (rank 101+) and above can manage training sessions."},403);
       if (!env.DB) return json({error:"Training database is not connected."},503);
       const body = await request.json(), status = String(body.status||"");
       if (!["active","completed","cancelled"].includes(status)) return json({error:"Invalid session status."},400);
@@ -273,7 +273,7 @@ async function handle(request, env) {
     if (!session || session.expiresAt < Date.now()) return json({authenticated:false});
     return json({authenticated:true,user:{
       userId:session.userId,username:session.username,displayName:session.displayName,
-      profile:session.profile,roleName:session.roleName,rank:session.rank,isStaff:session.rank >= 3,canRank:session.rank >= 51,canApproveRank:session.rank > 150,canHostSessions:session.rank >= 151
+      profile:session.profile,roleName:session.roleName,rank:session.rank,isStaff:session.rank >= 3,canRank:session.rank >= 51,canApproveRank:session.rank > 150,canHostSessions:session.rank >= 101
     }});
   }
 
