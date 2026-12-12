@@ -159,7 +159,66 @@ async function handle(request, env) {
     }
   }
 
-  if (url.pathname === "/api/me" && request.method === "GET") {
+
+  if (url.pathname === "/api/ranking/requests" && request.method === "GET") {
+    const session = await unseal(cookie(request,COOKIE),env.SESSION_SECRET);
+    if (!session || session.expiresAt < Date.now()) return json({error:"Please sign in."},401);
+    try {
+      const role = await getGroupRole(session.userId);
+      if (!role || role.rank < 151) return json({error:"HR Officer rank or above is required."},403);
+      if (!env.DB) return json({error:"Ranking database is not connected yet. Connect a Cloudflare D1 database binding named DB."},503);
+      const requests = await env.DB.prepare("SELECT * FROM ranking_requests ORDER BY created_at DESC LIMIT 100").all();
+      const audit = await env.DB.prepare("SELECT * FROM ranking_audit ORDER BY created_at DESC LIMIT 100").all();
+      return json({requests:requests.results||[],audit:audit.results||[]});
+    } catch (error) { return json({error:error.message||"Could not load ranking records."},503); }
+  }
+  if (url.pathname === "/api/ranking/requests" && request.method === "POST") {
+    if (!sameOrigin(request,url)) return json({error:"Invalid request origin."},403);
+    const session = await unseal(cookie(request,COOKIE),env.SESSION_SECRET);
+    if (!session || session.expiresAt < Date.now()) return json({error:"Please sign in."},401);
+    try {
+      const role = await getGroupRole(session.userId);
+      if (!role || role.rank < 151) return json({error:"HR Officer rank or above is required."},403);
+      if (!env.DB) return json({error:"Ranking database is not connected yet. Connect a Cloudflare D1 database binding named DB."},503);
+      const body = await request.json(), targetUserId = String(body.targetUserId||"").trim(), targetRank = Number(body.targetRank);
+      if (!/^\d{1,20}$/.test(targetUserId)) return json({error:"Select a valid group member."},400);
+      const rankNames = {255:"Chief Executive Officer",254:"Managing Director",253:"Chief Operations Officer",252:"Chief Communications Officer",251:"Chief Corporate Officer",250:"Chief Staffing Officer",249:"Operations Director",248:"Board of Directors",202:"Lead Developer",201:"Developer",200:"Automation",151:"Human Resources Officer",150:"Public Relations Officer",104:"Store Manager",103:"Lead Manager",102:"Senior Manager",101:"Junior Manager",100:"Manager Intern",54:"Lead Supervisor",53:"Senior Supervisor",52:"Store Supervisor",51:"Junior Supervisor",50:"Supervisor Intern",17:"Lead Store Colleague",16:"Lead Security",15:"Senior Store Colleague",14:"Senior Security",13:"Store Colleague",12:"Security",11:"Junior Store Colleague",10:"Junior Security",3:"Trainee",2:"Noted Customer",1:"Customer"};
+      if (!Object.prototype.hasOwnProperty.call(rankNames,targetRank)) return json({error:"Choose a rank from the planned Silvermart rank list."},400);
+      const targetRole = await getGroupRole(targetUserId);
+      if (!targetRole) return json({error:"That user is not currently in Silvermart."},404);
+      const targetName = String(body.targetUsername||"").trim().slice(0,20);
+      if (!targetName) return json({error:"Member username is missing. Reload the member list and try again."},400);
+      const id = randomToken(18), now = new Date().toISOString();
+      await env.DB.batch([
+        env.DB.prepare("INSERT INTO ranking_requests (id,target_user_id,target_username,current_role,current_rank,target_role,target_rank,requester_user_id,requester_username,requester_role,status,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)").bind(id,targetUserId,targetName,targetRole.name,targetRole.rank,rankNames[targetRank],targetRank,session.userId,session.username,role.name,"pending",now),
+        env.DB.prepare("INSERT INTO ranking_audit (request_id,event,actor_user_id,actor_username,details,created_at) VALUES (?,?,?,?,?,?)").bind(id,"submitted",session.userId,session.username,"Requested "+targetName+" → "+rankNames[targetRank]+" (planned rank "+targetRank+").",now)
+      ]);
+      return json({ok:true,id});
+    } catch (error) { return json({error:error.message||"Could not submit ranking request."},503); }
+  }
+  const decisionMatch = url.pathname.match(/^\/api\/ranking\/requests\/([A-Za-z0-9_-]+)\/decision$/);
+  if (decisionMatch && request.method === "POST") {
+    if (!sameOrigin(request,url)) return json({error:"Invalid request origin."},403);
+    const session = await unseal(cookie(request,COOKIE),env.SESSION_SECRET);
+    if (!session || session.expiresAt < Date.now()) return json({error:"Please sign in."},401);
+    try {
+      const role = await getGroupRole(session.userId);
+      if (!role || role.rank < 151) return json({error:"HR Officer rank or above is required."},403);
+      if (!env.DB) return json({error:"Ranking database is not connected yet. Connect a Cloudflare D1 database binding named DB."},503);
+      const body = await request.json(), decision = String(body.decision||"");
+      if (!["approved","rejected"].includes(decision)) return json({error:"Choose approve or reject."},400);
+      const id = decisionMatch[1], now = new Date().toISOString();
+      const existing = await env.DB.prepare("SELECT * FROM ranking_requests WHERE id=?").bind(id).first();
+      if (!existing) return json({error:"Ranking request not found."},404);
+      if (existing.status !== "pending") return json({error:"This request has already been decided."},409);
+      if (existing.requester_user_id === session.userId) return json({error:"You cannot decide your own request. Ask another HR member."},403);
+      const update = await env.DB.prepare("UPDATE ranking_requests SET status=?,decided_at=?,decided_by_user_id=?,decided_by_username=?,decided_by_role=? WHERE id=? AND status='pending'").bind(decision,now,session.userId,session.username,role.name,id).run();
+      if (!update.meta?.changes) return json({error:"This request was already decided. Refresh the list."},409);
+      await env.DB.prepare("INSERT INTO ranking_audit (request_id,event,actor_user_id,actor_username,details,created_at) VALUES (?,?,?,?,?,?)").bind(id,decision,session.userId,session.username,decision+" request for "+existing.target_username+" → "+existing.target_role+".",now).run();
+      return json({ok:true,status:decision});
+    } catch (error) { return json({error:error.message||"Could not record the decision."},503); }
+  }
+\n  if (url.pathname === "/api/me" && request.method === "GET") {
     const session = await unseal(cookie(request,COOKIE),env.SESSION_SECRET);
     if (!session || session.expiresAt < Date.now()) return json({authenticated:false});
     return json({authenticated:true,user:{
