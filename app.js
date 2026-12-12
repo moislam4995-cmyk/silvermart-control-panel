@@ -1,7 +1,36 @@
 const pages={overview:["Overview","Your Silvermart operations at a glance."],members:["Members","Search and review Silvermart group members."],sessions:["Training sessions","Schedule sessions, assign trainers and record trainee outcomes."],shifts:["Shifts","Manage store shifts, hosts and attendance."],activity:["Activity","Review staff activity reported by connected Roblox experiences."],ranking:["Ranking","Review promotion requests and ranking history."],moderation:["Moderation","Manage staff cases, warnings and moderation records."],logbook:["Logbook","Search the audit trail for staff and management actions."],reports:["Reports","Prepare operational and session reports."],integrations:["Integrations","Connect Roblox, Discord webhooks and Trello securely."],settings:["Settings","Configure roles, permissions and workspace preferences."]};
 const nav=[...document.querySelectorAll("[data-page]")];
-let members=[],memberCursor=null,membersLoaded=false;
-function show(page){const p=pages[page]||pages.overview;document.getElementById("heading").textContent=p[0];document.getElementById("crumb").textContent=p[0];document.getElementById("description").textContent=p[1];nav.forEach(a=>a.classList.toggle("active",a.dataset.page===page));const ids=[".notice",".stats",".columns",".activity"];let box=document.getElementById("placeholder");if(box)box.remove();if(page==="overview"){ids.forEach(s=>document.querySelector(s).hidden=false);document.getElementById("members-view").hidden=true;document.getElementById("create").hidden=false}else{ids.forEach(s=>document.querySelector(s).hidden=true);document.getElementById("create").hidden=true;document.getElementById("members-view").hidden=page!=="members";if(page!=="members"){box=document.createElement("div");box.id="placeholder";box.className="placeholder";box.textContent=p[0]+" — "+p[1]+" This section will be enabled as its secure backend is implemented.";document.querySelector(".content").insertBefore(box,document.querySelector("footer"))}else if(!membersLoaded)loadMembers(true)}document.getElementById("sidebar").classList.remove("open")}
+let members=[],memberCursor=null,membersLoaded=false,currentUser=null;
+const plannedRanks=[
+[255,"Chief Executive Officer"],[254,"Managing Director"],[253,"Chief Operations Officer"],[252,"Chief Communications Officer"],[251,"Chief Corporate Officer"],[250,"Chief Staffing Officer"],[249,"Operations Director"],[248,"Board of Directors"],[202,"Lead Developer"],[201,"Developer"],[200,"Automation"],[151,"Human Resources Officer"],[150,"Public Relations Officer"],[104,"Store Manager"],[103,"Lead Manager"],[102,"Senior Manager"],[101,"Junior Manager"],[100,"Manager Intern"],[54,"Lead Supervisor"],[53,"Senior Supervisor"],[52,"Store Supervisor"],[51,"Junior Supervisor"],[50,"Supervisor Intern"],[17,"Lead Store Colleague"],[16,"Lead Security"],[15,"Senior Store Colleague"],[14,"Senior Security"],[13,"Store Colleague"],[12,"Security"],[11,"Junior Store Colleague"],[10,"Junior Security"],[3,"Trainee"],[2,"Noted Customer"],[1,"Customer"]
+];
+function show(page){
+  const p=pages[page]||pages.overview;
+  document.getElementById("heading").textContent=p[0];
+  document.getElementById("crumb").textContent=p[0];
+  document.getElementById("description").textContent=p[1];
+  nav.forEach(a=>a.classList.toggle("active",a.dataset.page===page));
+  const ids=[".notice",".stats",".columns",".activity"];
+  let box=document.getElementById("placeholder");if(box)box.remove();
+  document.getElementById("ranking-view").hidden=page!=="ranking";
+  if(page==="overview"){
+    ids.forEach(s=>document.querySelector(s).hidden=false);
+    document.getElementById("members-view").hidden=true;
+    document.getElementById("create").hidden=false;
+  }else{
+    ids.forEach(s=>document.querySelector(s).hidden=true);
+    document.getElementById("create").hidden=true;
+    document.getElementById("members-view").hidden=page!=="members";
+    if(page==="members"&&!membersLoaded)loadMembers(true);
+    else if(page==="ranking")loadRankingWorkspace();
+    else{
+      box=document.createElement("div");box.id="placeholder";box.className="placeholder";
+      box.textContent=p[0]+" — "+p[1]+" This section will be enabled as its secure backend is implemented.";
+      document.querySelector(".content").insertBefore(box,document.getElementById("ranking-view"));
+    }
+  }
+  document.getElementById("sidebar").classList.remove("open");
+}
 
 function renderMembers(){
   const query=document.getElementById("member-search").value.trim().toLowerCase();
@@ -34,6 +63,34 @@ async function loadMembers(reset=false){
   }catch(err){error.textContent=err.message;more.hidden=true}
   finally{more.disabled=false;more.textContent="Load more members"}
 }
+
+function loadRankingWorkspace(){
+  const denied=document.getElementById("ranking-denied"),workspace=document.getElementById("ranking-workspace");
+  const allowed=!!(currentUser&&currentUser.canRank);
+  denied.hidden=allowed;workspace.hidden=!allowed;
+  if(!allowed)return;
+  if(!membersLoaded)loadMembers(true);
+  const roleSelect=document.getElementById("ranking-role");
+  if(roleSelect.options.length===1)plannedRanks.forEach(([rank,name])=>{const option=document.createElement("option");option.value=String(rank);option.textContent=name+" · "+rank;roleSelect.append(option)});
+  renderRankingMembers();
+}
+function renderRankingMembers(){
+  const search=document.getElementById("ranking-member").value.trim().toLowerCase();
+  const select=document.getElementById("ranking-target"),previous=select.value;
+  select.replaceChildren(new Option("Select a member",""));
+  members.filter(m=>[m.username,m.displayName,m.roleName].some(v=>String(v||"").toLowerCase().includes(search)))
+    .forEach(m=>{const option=new Option(m.displayName+" (@"+m.username+") — "+m.roleName+" · "+m.rank,String(m.userId));option.dataset.rank=String(m.rank);option.dataset.username=m.username;select.append(option)});
+  if([...select.options].some(o=>o.value===previous))select.value=previous;
+}
+document.getElementById("ranking-member").addEventListener("input",renderRankingMembers);
+document.getElementById("review-ranking").addEventListener("click",()=>{
+  const member=document.getElementById("ranking-target"),role=document.getElementById("ranking-role"),preview=document.getElementById("ranking-preview");
+  const selected=member.options[member.selectedIndex],target=plannedRanks.find(([rank])=>String(rank)===role.value);
+  if(!member.value||!target){preview.hidden=false;preview.textContent="Choose a member and a planned rank first.";return}
+  preview.hidden=false;
+  preview.textContent="Review only: "+selected.dataset.username+" (current rank "+selected.dataset.rank+") → "+target[1]+" (planned rank "+target[0]+"). No Roblox ranking change has been made.";
+});
+
 document.getElementById("member-search").addEventListener("input",renderMembers);
 document.getElementById("load-more-members").addEventListener("click",()=>loadMembers(false));
 
@@ -63,7 +120,7 @@ document.getElementById("confirm-verification").addEventListener("click",async()
 async function loadAccount(){
   const login=document.getElementById("login-link"), signed=document.getElementById("signed-in"), avatar=document.getElementById("avatar"), logout=document.getElementById("logout"), notice=document.getElementById("setup-notice");
   try{const response=await fetch("/api/me",{credentials:"same-origin",headers:{Accept:"application/json"}});const data=await response.json();
-    if(data.authenticated&&data.user){login.hidden=true;signed.hidden=false;logout.hidden=false;signed.textContent=data.user.displayName+" · "+data.user.roleName;avatar.textContent=(data.user.displayName||"SM").slice(0,2).toUpperCase();if(notice){notice.querySelector("b").textContent="Signed in successfully";notice.querySelector("p").textContent="Welcome, "+data.user.displayName+". Your Silvermart role is "+data.user.roleName+" (rank "+data.user.rank+")."}}
+    if(data.authenticated&&data.user){currentUser=data.user;login.hidden=true;signed.hidden=false;logout.hidden=false;signed.textContent=data.user.displayName+" · "+data.user.roleName;avatar.textContent=(data.user.displayName||"SM").slice(0,2).toUpperCase();if(notice){notice.querySelector("b").textContent="Signed in successfully";notice.querySelector("p").textContent="Welcome, "+data.user.displayName+". Your Silvermart role is "+data.user.roleName+" (rank "+data.user.rank+")."}}
   }catch(error){console.warn("Account status unavailable",error)}
 }
 document.getElementById("logout").addEventListener("click",async()=>{await fetch("/auth/logout",{method:"POST",credentials:"same-origin"});location.reload()});
