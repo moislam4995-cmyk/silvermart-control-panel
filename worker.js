@@ -1,8 +1,7 @@
 const GROUP_ID = "701042857";
 const COOKIE = "__Host-silvermart_session";
-const STATE_COOKIE = "__Host-silvermart_oauth";
+const CHALLENGE_COOKIE = "__Host-silvermart_challenge";
 const SESSION_SECONDS = 8 * 60 * 60;
-const OAUTH_BASE = "https://apis.roblox.com/oauth";
 
 function b64url(bytes) {
   let binary = "";
@@ -15,8 +14,7 @@ function fromB64url(value) {
   return Uint8Array.from(binary, c => c.charCodeAt(0));
 }
 function randomToken(length = 32) {
-  const bytes = crypto.getRandomValues(new Uint8Array(length));
-  return b64url(bytes);
+  return b64url(crypto.getRandomValues(new Uint8Array(length)));
 }
 async function sign(value, secret) {
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), {name:"HMAC",hash:"SHA-256"}, false, ["sign"]);
@@ -52,89 +50,71 @@ function clearCookie(name) {
 function json(data, status=200, headers={}) {
   return new Response(JSON.stringify(data), {status, headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store",...headers}});
 }
-function redirect(url, headers={}) {
-  const out = new Headers({Location:url});
-  for (const [key,value] of Object.entries(headers)) {
-    if (Array.isArray(value)) value.forEach(item => out.append(key,item));
-    else out.set(key,value);
-  }
-  return new Response(null, {status:302,headers:out});
-}
 async function getGroupRole(userId) {
   const response = await fetch("https://groups.roblox.com/v2/users/" + encodeURIComponent(userId) + "/groups/roles", {headers:{"Accept":"application/json"}});
-  if (!response.ok) throw new Error("Roblox group lookup failed (" + response.status + ")");
+  if (!response.ok) throw new Error("Roblox group lookup failed");
   const result = await response.json();
   const membership = (result.data || []).find(item => String(item.group?.id) === GROUP_ID);
   if (!membership) return null;
   return {name: membership.role?.name || "Member", rank: Number(membership.role?.rank || 0)};
 }
+async function lookupUsername(username) {
+  const response = await fetch("https://users.roblox.com/v1/usernames/users", {
+    method:"POST", headers:{"Content-Type":"application/json","Accept":"application/json"},
+    body:JSON.stringify({usernames:[username],excludeBannedUsers:true})
+  });
+  if (!response.ok) throw new Error("Roblox username lookup failed");
+  const data = await response.json();
+  return data.data?.[0] || null;
+}
+function sameOrigin(request, url) {
+  return request.headers.get("Origin") === url.origin;
+}
 async function handle(request, env) {
   const url = new URL(request.url);
-  if (!url.pathname.startsWith("/auth/") && !url.pathname.startsWith("/api/")) return env.ASSETS.fetch(request);
-  if (!env.SESSION_SECRET || env.SESSION_SECRET.length < 32) return json({error:"Server setup incomplete: SESSION_SECRET must be configured."},503);
+  if (!url.pathname.startsWith("/api/") && !url.pathname.startsWith("/auth/")) return env.ASSETS.fetch(request);
+  if (!env.SESSION_SECRET || env.SESSION_SECRET.length < 32) return json({error:"Server setup incomplete. An administrator must configure SESSION_SECRET (at least 32 characters) in Cloudflare."},503);
 
-  if (url.pathname === "/auth/login" && request.method === "GET") {
-    if (!env.ROBLOX_CLIENT_ID || !env.ROBLOX_CLIENT_SECRET || !env.ROBLOX_REDIRECT_URI) {
-      return json({error:"Roblox OAuth is not configured yet. Add the required Worker secrets and redirect URL."},503);
+  if (url.pathname === "/api/verification/start" && request.method === "POST") {
+    if (!sameOrigin(request,url)) return json({error:"Invalid request origin."},403);
+    try {
+      const body = await request.json();
+      const username = String(body.username || "").trim();
+      if (!/^[A-Za-z0-9_]{3,20}$/.test(username)) return json({error:"Enter a valid Roblox username."},400);
+      const user = await lookupUsername(username);
+      if (!user) return json({error:"We couldn't find that Roblox username. Check the spelling and try again."},404);
+      const role = await getGroupRole(user.id);
+      if (!role || role.rank < 3) return json({error:"This account is not eligible. You must be in Silvermart at Trainee rank or above."},403);
+      const code = "SILVERMART-" + randomToken(6).toUpperCase().replace(/[-_]/g,"").slice(0,8);
+      const challenge = await seal({userId:String(user.id),username:user.name,code,expiresAt:Date.now()+10*60*1000},env.SESSION_SECRET);
+      return json({ok:true,username:user.name,code,expiresInMinutes:10},{"Set-Cookie":setCookie(CHALLENGE_COOKIE,challenge,600)});
+    } catch {
+      return json({error:"Roblox could not be reached. Please wait a moment and try again."},502);
     }
-    const verifier = randomToken(48);
-    const challenge = b64url(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))));
-    const state = randomToken(32);
-    const signedState = await seal({state,verifier,created:Date.now()},env.SESSION_SECRET);
-    const authorize = new URL(OAUTH_BASE + "/v1/authorize");
-    authorize.search = new URLSearchParams({
-      client_id:env.ROBLOX_CLIENT_ID,
-      redirect_uri:env.ROBLOX_REDIRECT_URI,
-      scope:"openid profile",
-      response_type:"code",
-      state,
-      code_challenge:challenge,
-      code_challenge_method:"S256"
-    }).toString();
-    return redirect(authorize.toString(),{"Set-Cookie":setCookie(STATE_COOKIE,signedState,600)});
   }
 
-  if (url.pathname === "/auth/callback" && request.method === "GET") {
-    const saved = await unseal(cookie(request,STATE_COOKIE),env.SESSION_SECRET);
-    const returnedState = url.searchParams.get("state");
-    const code = url.searchParams.get("code");
-    if (!saved || !returnedState || returnedState !== saved.state || Date.now()-saved.created > 600000 || !code) {
-      return redirect("/?login=failed",{"Set-Cookie":clearCookie(STATE_COOKIE)});
-    }
+  if (url.pathname === "/api/verification/confirm" && request.method === "POST") {
+    if (!sameOrigin(request,url)) return json({error:"Invalid request origin."},403);
+    const challenge = await unseal(cookie(request,CHALLENGE_COOKIE),env.SESSION_SECRET);
+    if (!challenge || challenge.expiresAt < Date.now()) return json({error:"Your verification code has expired. Start again to get a new one."},400,{"Set-Cookie":clearCookie(CHALLENGE_COOKIE)});
     try {
-      const tokenResponse = await fetch(OAUTH_BASE + "/v1/token",{
-        method:"POST",
-        headers:{"Content-Type":"application/x-www-form-urlencoded","Accept":"application/json"},
-        body:new URLSearchParams({
-          grant_type:"authorization_code",
-          code,
-          client_id:env.ROBLOX_CLIENT_ID,
-          client_secret:env.ROBLOX_CLIENT_SECRET,
-          redirect_uri:env.ROBLOX_REDIRECT_URI,
-          code_verifier:saved.verifier
-        })
-      });
-      if (!tokenResponse.ok) throw new Error("Roblox token exchange failed");
-      const tokens = await tokenResponse.json();
-      const profileResponse = await fetch(OAUTH_BASE + "/v1/userinfo",{headers:{Authorization:"Bearer "+tokens.access_token,Accept:"application/json"}});
-      if (!profileResponse.ok) throw new Error("Roblox profile lookup failed");
+      const profileResponse = await fetch("https://users.roblox.com/v1/users/" + encodeURIComponent(challenge.userId), {headers:{"Accept":"application/json"}});
+      if (!profileResponse.ok) throw new Error("Profile lookup failed");
       const profile = await profileResponse.json();
-      if (!profile.sub) throw new Error("Roblox did not return a user ID");
-      const role = await getGroupRole(profile.sub);
-      if (!role || role.rank < 3) return redirect("/?access=denied",{"Set-Cookie":clearCookie(STATE_COOKIE)});
+      if (typeof profile.description !== "string" || !profile.description.includes(challenge.code)) {
+        return json({error:"We couldn't find your verification code in that Roblox profile description yet. Save your profile changes and try again."},400);
+      }
+      const role = await getGroupRole(challenge.userId);
+      if (!role || role.rank < 3) return json({error:"This account no longer meets Silvermart access requirements."},403,{"Set-Cookie":clearCookie(CHALLENGE_COOKIE)});
       const session = await seal({
-        userId:String(profile.sub),
-        username:profile.preferred_username || profile.nickname || profile.name || "Roblox user",
-        displayName:profile.name || profile.nickname || profile.preferred_username || "Roblox user",
-        profile:profile.profile || "https://www.roblox.com/users/"+profile.sub+"/profile",
-        roleName:role.name,
-        rank:role.rank,
-        issuedAt:Date.now(),
-        expiresAt:Date.now()+SESSION_SECONDS*1000
+        userId:challenge.userId,username:challenge.username,displayName:profile.displayName || challenge.username,
+        profile:"https://www.roblox.com/users/"+challenge.userId+"/profile",
+        roleName:role.name,rank:role.rank,issuedAt:Date.now(),expiresAt:Date.now()+SESSION_SECONDS*1000
       },env.SESSION_SECRET);
-      return redirect("/",{"Set-Cookie":[setCookie(COOKIE,session,SESSION_SECONDS),clearCookie(STATE_COOKIE)]});
-    } catch (error) {
-      return redirect("/?login=failed",{"Set-Cookie":clearCookie(STATE_COOKIE)});
+      return json({ok:true,user:{username:challenge.username,displayName:profile.displayName || challenge.username,roleName:role.name,rank:role.rank}},
+        200,{"Set-Cookie":[setCookie(COOKIE,session,SESSION_SECONDS),clearCookie(CHALLENGE_COOKIE)]});
+    } catch {
+      return json({error:"We couldn't check your Roblox profile right now. Please try again."},502);
     }
   }
 
@@ -143,18 +123,14 @@ async function handle(request, env) {
     if (!session || session.expiresAt < Date.now()) return json({authenticated:false});
     return json({authenticated:true,user:{
       userId:session.userId,username:session.username,displayName:session.displayName,
-      profile:session.profile,roleName:session.roleName,rank:session.rank,
-      isStaff:session.rank >= 3
+      profile:session.profile,roleName:session.roleName,rank:session.rank,isStaff:session.rank >= 3
     }});
   }
 
   if (url.pathname === "/auth/logout" && request.method === "POST") {
-    const origin = request.headers.get("Origin");
-    if (origin !== url.origin) return json({error:"Invalid request origin."},403);
-    return json({ok:true},{"Set-Cookie":clearCookie(COOKIE)});
+    if (!sameOrigin(request,url)) return json({error:"Invalid request origin."},403);
+    return json({ok:true},{"Set-Cookie":[clearCookie(COOKIE),clearCookie(CHALLENGE_COOKIE)]});
   }
-
-  if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/auth/")) return json({error:"Not found"},404);
-  return env.ASSETS.fetch(request);
+  return json({error:"Not found"},404);
 }
 export default {fetch:handle};
