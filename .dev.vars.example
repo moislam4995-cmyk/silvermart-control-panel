@@ -1,0 +1,5 @@
+# Copy these into Cloudflare Worker secrets / variables. Never commit real values.
+ROBLOX_CLIENT_ID=
+ROBLOX_CLIENT_SECRET=
+ROBLOX_REDIRECT_URI=https://YOUR-WORKER-DOMAIN/auth/callback
+SESSION_SECRET=replace-with-a-long-random-secret-at-least-32-characters
