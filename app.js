@@ -102,6 +102,20 @@ async function loadSessions(){
       details.append(title,sub,status);
       if(item.notes){const note=document.createElement("small");note.textContent=item.notes;details.append(note)}
       row.append(details);
+      const serverState=document.createElement("small");
+      const serverLabels={opened:"SERVER OPENED",locked:"SERVER LOCKED",delayed:"DELAYED"};
+      serverState.className="server-status-label";
+      serverState.textContent="Server: "+(serverLabels[item.server_status]||"NOT UPDATED");
+      details.append(serverState);
+      if(canHost){
+        const serverActions=document.createElement("div");serverActions.className="ranking-actions";
+        [["opened","Server Opened"],["locked","Server Locked"],["delayed","Delayed"]].forEach(([value,label])=>{
+          const button=document.createElement("button");button.type="button";button.className="ranking-decision";button.textContent=label;
+          button.addEventListener("click",async()=>{button.disabled=true;try{await postJSON("/api/sessions/"+encodeURIComponent(item.id)+"/server-status",{serverStatus:value});await loadSessions()}catch(error){document.getElementById("session-message").textContent=error.message;button.disabled=false}});
+          serverActions.append(button);
+        });
+        row.append(serverActions);
+      }
       if((canHost&&["scheduled","active"].includes(item.status))||(currentUser&&currentUser.canDeleteSessions)){
         const actions=document.createElement("div");actions.className="ranking-actions";
         if(canHost&&["scheduled","active"].includes(item.status)){
