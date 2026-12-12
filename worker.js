@@ -246,6 +246,23 @@ async function handle(request, env) {
       return json({ok:true});
     } catch (error) { return json({error:error.message||"Could not delete the training session."},503); }
   }
+  const serverStatusMatch = url.pathname.match(/^\/api\/sessions\/([A-Za-z0-9_-]+)\/server-status$/);
+  if (serverStatusMatch && request.method === "POST") {
+    if (!sameOrigin(request,url)) return json({error:"Invalid request origin."},403);
+    const session = await unseal(cookie(request,COOKIE),env.SESSION_SECRET);
+    if (!session || session.expiresAt < Date.now()) return json({error:"Please sign in."},401);
+    try {
+      const role = await getGroupRole(session.userId);
+      if (!role || role.rank < 101) return json({error:"Only Junior Manager (rank 101+) and above can update training server status."},403);
+      if (!env.DB) return json({error:"Training database is not connected."},503);
+      const body = await request.json(), serverStatus = String(body.serverStatus||"");
+      if (!["opened","locked","delayed"].includes(serverStatus)) return json({error:"Choose Server Opened, Server Locked or Delayed."},400);
+      const id = serverStatusMatch[1];
+      const result = await env.DB.prepare("UPDATE training_sessions SET server_status=? WHERE id=?").bind(serverStatus,id).run();
+      if (!result.meta?.changes) return json({error:"Training session not found."},404);
+      return json({ok:true,serverStatus});
+    } catch (error) { return json({error:error.message||"Could not update server status. Check that the server_status database column has been added."},503); }
+  }
   const sessionStatusMatch = url.pathname.match(/^\/api\/sessions\/([A-Za-z0-9_-]+)\/status$/);
   if (sessionStatusMatch && request.method === "POST") {
     if (!sameOrigin(request,url)) return json({error:"Invalid request origin."},403);
