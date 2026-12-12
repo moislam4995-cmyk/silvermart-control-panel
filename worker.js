@@ -115,7 +115,8 @@ async function handle(request, env) {
       const verificationToken = String(challenge.code).split("-").pop().toUpperCase();
       const description = typeof profile?.description === "string" ? profile.description.toUpperCase().replace(/\\s/g,"") : "";
       if (!description.includes(verificationToken)) {
-        return json({error:"Roblox has not updated your public profile description yet. Wait a minute, then press Verify again."},400);
+        const profileIdMatches = String(profile?.id || "") === String(challenge.userId);
+        return json({error:"Roblox profile check did not match. Description returned: " + (description.length ? "yes (" + description.length + " characters)" : "no/empty") + ". Account matched: " + (profileIdMatches ? "yes" : "no") + ". Please tell support these details."},400);
       }
       const role = await getGroupRole(challenge.userId);
       if (!role || role.rank < 3) return json({error:"This account no longer meets Silvermart access requirements."},403,{"Set-Cookie":clearCookie(CHALLENGE_COOKIE)});
