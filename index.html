@@ -35,6 +35,18 @@
     <header class="topbar"><button id="menu" class="menu" aria-label="Open menu">☰</button><div class="breadcrumb">Silvermart <span>/</span> <b id="crumb">Overview</b></div><div class="top-right"><span class="preview-pill">STAFF WORKSPACE</span><span class="avatar" id="avatar">SM</span><a class="login-link" id="login-link" href="#login">Sign in with Roblox</a><span class="signed-in" id="signed-in" hidden></span><button class="logout-link" id="logout" hidden>Sign out</button></div></header>
     <section class="content">
       <div class="welcome"><div><p class="eyebrow">STAFF WORKSPACE</p><h1 id="heading">Overview</h1><p class="muted" id="description">Your Silvermart operations at a glance.</p></div><button class="primary" id="create">＋ Create session</button></div>
+      <section id="members-view" class="members-view" hidden>
+        <div class="member-toolbar">
+          <input id="member-search" type="search" placeholder="Search username, display name or rank…" aria-label="Search members">
+          <span id="member-count" class="member-count">Loading members…</span>
+        </div>
+        <div id="members-error" class="members-error" role="status"></div>
+        <div class="member-list" id="member-list">
+          <div class="member-loading">Loading Silvermart members…</div>
+        </div>
+        <button id="load-more-members" class="primary load-more" type="button" hidden>Load more members</button>
+        <p class="member-footnote">Live group data from Roblox. This directory is currently read-only.</p>
+      </section>
       <div class="notice" id="setup-notice"><span>i</span><div><b>Secure Roblox account verification</b><p>Sign in by proving ownership of your Roblox account. No government ID or Roblox OAuth application is needed.</p></div></div>
       <div class="stats">
         <article class="stat"><small>GROUP MEMBERS</small><strong>—</strong><p>Connect Roblox to load live data</p></article>
