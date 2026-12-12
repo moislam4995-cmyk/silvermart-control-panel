@@ -218,7 +218,8 @@ async function handle(request, env) {
       return json({ok:true,status:decision});
     } catch (error) { return json({error:error.message||"Could not record the decision."},503); }
   }
-\n  if (url.pathname === "/api/me" && request.method === "GET") {
+
+  if (url.pathname === "/api/me" && request.method === "GET") {
     const session = await unseal(cookie(request,COOKIE),env.SESSION_SECRET);
     if (!session || session.expiresAt < Date.now()) return json({authenticated:false});
     return json({authenticated:true,user:{
