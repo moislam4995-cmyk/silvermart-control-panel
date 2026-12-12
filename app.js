@@ -13,6 +13,7 @@ function show(page){
   const ids=[".notice",".stats",".columns",".activity"];
   let box=document.getElementById("placeholder");if(box)box.remove();
   document.getElementById("ranking-view").hidden=page!=="ranking";
+  document.getElementById("sessions-view").hidden=page!=="sessions";
   if(page==="overview"){
     ids.forEach(s=>document.querySelector(s).hidden=false);
     document.getElementById("members-view").hidden=true;
@@ -23,6 +24,7 @@ function show(page){
     document.getElementById("members-view").hidden=page!=="members";
     if(page==="members"&&!membersLoaded)loadMembers(true);
     else if(page==="ranking")loadRankingWorkspace();
+    else if(page==="sessions")loadSessions();
     else{
       box=document.createElement("div");box.id="placeholder";box.className="placeholder";
       box.textContent=p[0]+" — "+p[1]+" This section will be enabled as its secure backend is implemented.";
@@ -63,6 +65,53 @@ async function loadMembers(reset=false){
   }catch(err){error.textContent=err.message;more.hidden=true}
   finally{more.disabled=false;more.textContent="Load more members"}
 }
+
+
+async function loadSessions(){
+  const box=document.getElementById("sessions-list"), form=document.getElementById("session-form"), access=document.getElementById("sessions-access-denied");
+  const canHost=!!(currentUser&&currentUser.canHostSessions);
+  access.hidden=!!currentUser;
+  form.querySelectorAll("input,select,textarea,button").forEach(el=>el.disabled=!canHost);
+  box.textContent="Loading sessions…";
+  try{
+    const response=await fetch("/api/sessions",{credentials:"same-origin",headers:{Accept:"application/json"}});
+    const data=await response.json();if(!response.ok)throw new Error(data.error||"Could not load sessions.");
+    box.replaceChildren();
+    if(!data.sessions.length){box.textContent="No training sessions have been scheduled yet.";return}
+    data.sessions.forEach(item=>{
+      const row=document.createElement("div");row.className="ranking-record";
+      const details=document.createElement("div");details.className="ranking-record-details";
+      const title=document.createElement("b");title.textContent=item.title+" · "+item.track;
+      const sub=document.createElement("small");sub.textContent=new Date(item.start_at).toLocaleString()+" · Host: "+item.host_username+(item.assistant_username?" · Assistant: "+item.assistant_username:"");
+      const status=document.createElement("span");status.className="ranking-status "+item.status;status.textContent=item.status.toUpperCase();
+      details.append(title,sub,status);
+      if(item.notes){const note=document.createElement("small");note.textContent=item.notes;details.append(note)}
+      row.append(details);
+      if(canHost&&["scheduled","active"].includes(item.status)){
+        const actions=document.createElement("div");actions.className="ranking-actions";
+        const choices=item.status==="scheduled"?[["active","Start"]]:[["completed","Complete"],["cancelled","Cancel"]];
+        choices.forEach(([statusValue,label])=>{const btn=document.createElement("button");btn.type="button";btn.className="ranking-decision";btn.textContent=label;btn.addEventListener("click",async()=>{btn.disabled=true;try{await postJSON("/api/sessions/"+encodeURIComponent(item.id)+"/status",{status:statusValue});await loadSessions()}catch(e){document.getElementById("session-message").textContent=e.message;btn.disabled=false}});actions.append(btn)});
+        row.append(actions);
+      }
+      box.append(row);
+    });
+  }catch(error){box.textContent=error.message}
+}
+document.getElementById("session-form").addEventListener("submit",async e=>{
+  e.preventDefault();
+  const message=document.getElementById("session-message"),button=document.getElementById("session-submit");
+  const startValue=document.getElementById("session-start").value;
+  if(!startValue){message.textContent="Choose a date and time.";return}
+  const startAt=new Date(startValue).toISOString();
+  if(Date.parse(startAt)<Date.now()-60000){message.textContent="Choose a future date and time.";return}
+  button.disabled=true;message.textContent="Scheduling session…";
+  try{
+    await postJSON("/api/sessions",{title:document.getElementById("session-title").value.trim(),track:document.getElementById("session-track").value,startAt,assistantUsername:document.getElementById("session-assistant").value.trim(),notes:document.getElementById("session-notes").value.trim()});
+    e.target.reset();message.textContent="Training session scheduled.";await loadSessions();
+  }catch(error){message.textContent=error.message}
+  finally{button.disabled=false}
+});
+document.getElementById("refresh-sessions").addEventListener("click",loadSessions);
 
 function loadRankingWorkspace(){
   const denied=document.getElementById("ranking-denied"),workspace=document.getElementById("ranking-workspace");
@@ -152,7 +201,7 @@ document.getElementById("confirm-verification").addEventListener("click",async()
 async function loadAccount(){
   const login=document.getElementById("login-link"), signed=document.getElementById("signed-in"), avatar=document.getElementById("avatar"), logout=document.getElementById("logout"), notice=document.getElementById("setup-notice");
   try{const response=await fetch("/api/me",{credentials:"same-origin",headers:{Accept:"application/json"}});const data=await response.json();
-    if(data.authenticated&&data.user){currentUser=data.user;if(location.hash==="#ranking")loadRankingWorkspace();login.hidden=true;signed.hidden=false;logout.hidden=false;signed.textContent=data.user.displayName+" · "+data.user.roleName;avatar.textContent=(data.user.displayName||"SM").slice(0,2).toUpperCase();if(notice){notice.querySelector("b").textContent="Signed in successfully";notice.querySelector("p").textContent="Welcome, "+data.user.displayName+". Your Silvermart role is "+data.user.roleName+" (rank "+data.user.rank+")."}}
+    if(data.authenticated&&data.user){currentUser=data.user;if(location.hash==="#ranking")loadRankingWorkspace();if(location.hash==="#sessions")loadSessions();login.hidden=true;signed.hidden=false;logout.hidden=false;signed.textContent=data.user.displayName+" · "+data.user.roleName;avatar.textContent=(data.user.displayName||"SM").slice(0,2).toUpperCase();if(notice){notice.querySelector("b").textContent="Signed in successfully";notice.querySelector("p").textContent="Welcome, "+data.user.displayName+". Your Silvermart role is "+data.user.roleName+" (rank "+data.user.rank+")."}}
   }catch(error){console.warn("Account status unavailable",error)}
 }
 document.getElementById("logout").addEventListener("click",async()=>{await fetch("/auth/logout",{method:"POST",credentials:"same-origin"});location.reload()});
