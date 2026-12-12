@@ -133,6 +133,32 @@ async function handle(request, env) {
     }
   }
 
+  if (url.pathname === "/api/members" && request.method === "GET") {
+    const session = await unseal(cookie(request,COOKIE),env.SESSION_SECRET);
+    if (!session || session.expiresAt < Date.now()) return json({error:"Please sign in to view Silvermart members."},401);
+    const requestedCursor = url.searchParams.get("cursor") || "";
+    if (requestedCursor.length > 2048) return json({error:"Invalid page cursor."},400);
+    try {
+      const endpoint = new URL("https://groups.roblox.com/v1/groups/" + GROUP_ID + "/users");
+      endpoint.searchParams.set("limit","100");
+      endpoint.searchParams.set("sortOrder","Asc");
+      if (requestedCursor) endpoint.searchParams.set("cursor",requestedCursor);
+      const response = await fetch(endpoint.toString(),{headers:{"Accept":"application/json"}});
+      if (!response.ok) return json({error:"Roblox could not load the Silvermart member list. Please try again."},502);
+      const result = await response.json();
+      const members = (result.data || []).map(item => ({
+        userId:item.user?.userId,
+        username:item.user?.username || "Unknown",
+        displayName:item.user?.displayName || item.user?.username || "Unknown",
+        roleName:item.role?.name || "Unknown",
+        rank:Number(item.role?.rank || 0)
+      }));
+      return json({members,nextCursor:result.nextPageCursor || null});
+    } catch {
+      return json({error:"We couldn't reach Roblox to load members. Please try again."},502);
+    }
+  }
+
   if (url.pathname === "/api/me" && request.method === "GET") {
     const session = await unseal(cookie(request,COOKIE),env.SESSION_SECRET);
     if (!session || session.expiresAt < Date.now()) return json({authenticated:false});
