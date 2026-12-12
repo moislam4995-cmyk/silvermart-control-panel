@@ -67,6 +67,21 @@ async function loadMembers(reset=false){
 }
 
 
+async function loadAttendance(sessionId, target){
+  target.textContent="Loading attendance…";
+  try{
+    const response=await fetch("/api/sessions/"+encodeURIComponent(sessionId)+"/attendance",{credentials:"same-origin",headers:{Accept:"application/json"}});
+    const data=await response.json();if(!response.ok)throw new Error(data.error||"Could not load attendance.");
+    target.replaceChildren();
+    if(!data.attendance.length){target.textContent="No trainees recorded yet.";return}
+    data.attendance.forEach(record=>{
+      const line=document.createElement("div");line.className="ranking-audit-row";
+      const name=document.createElement("b");name.textContent=record.trainee_username+" · "+record.attendance.toUpperCase()+" · "+record.result.toUpperCase();
+      const meta=document.createElement("small");meta.textContent="Updated "+new Date(record.updated_at).toLocaleString()+" by "+record.recorded_by_username;
+      line.append(name,meta);target.append(line);
+    });
+  }catch(error){target.textContent=error.message}
+}
 async function loadSessions(){
   const box=document.getElementById("sessions-list"), form=document.getElementById("session-form"), access=document.getElementById("sessions-access-denied");
   const canHost=!!(currentUser&&currentUser.canHostSessions);
@@ -93,7 +108,17 @@ async function loadSessions(){
         choices.forEach(([statusValue,label])=>{const btn=document.createElement("button");btn.type="button";btn.className="ranking-decision";btn.textContent=label;btn.addEventListener("click",async()=>{btn.disabled=true;try{await postJSON("/api/sessions/"+encodeURIComponent(item.id)+"/status",{status:statusValue});await loadSessions()}catch(e){document.getElementById("session-message").textContent=e.message;btn.disabled=false}});actions.append(btn)});
         row.append(actions);
       }
-      box.append(row);
+      const attendancePanel=document.createElement("div");attendancePanel.className="attendance-panel";
+      const attendanceTitle=document.createElement("b");attendanceTitle.textContent="Trainee attendance & results";
+      const attendanceForm=document.createElement("form");attendanceForm.className="attendance-form";
+      const username=document.createElement("input");username.placeholder="Trainee Roblox username";username.minLength=3;username.maxLength=20;username.required=true;username.setAttribute("aria-label","Trainee Roblox username");
+      const attendanceSelect=document.createElement("select");attendanceSelect.innerHTML='<option value="present">Present</option><option value="absent">Absent</option>';
+      const resultSelect=document.createElement("select");resultSelect.innerHTML='<option value="pending">Result pending</option><option value="passed">Passed</option><option value="failed">Failed</option>';
+      const save=document.createElement("button");save.type="submit";save.className="ranking-decision";save.textContent="Save record";save.disabled=!canHost;
+      if(canHost){attendanceForm.append(username,attendanceSelect,resultSelect,save);attendanceForm.addEventListener("submit",async event=>{event.preventDefault();save.disabled=true;try{await postJSON("/api/sessions/"+encodeURIComponent(item.id)+"/attendance",{username:username.value.trim(),attendance:attendanceSelect.value,result:resultSelect.value});username.value="";await loadAttendance(item.id,records)}catch(error){document.getElementById("session-message").textContent=error.message}finally{save.disabled=false}})}
+      const records=document.createElement("div");records.className="attendance-records";
+      attendancePanel.append(attendanceTitle);if(canHost)attendancePanel.append(attendanceForm);attendancePanel.append(records);row.append(attendancePanel);box.append(row);
+      loadAttendance(item.id,records);
     });
   }catch(error){box.textContent=error.message}
 }
