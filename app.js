@@ -15,7 +15,7 @@ async function postJSON(path,body){const response=await fetch(path,{method:"POST
 document.getElementById("username-form").addEventListener("submit",async e=>{
   e.preventDefault();message.textContent="Looking up your Roblox account…";
   const username=document.getElementById("roblox-username").value.trim();
-  try{const data=await postJSON("/api/verification/start",{username});document.getElementById("verification-code").textContent=data.code;document.getElementById("profile-link").href="https://www.roblox.com/users/"+encodeURIComponent(data.userId||"")+"/profile";document.getElementById("profile-link").href="https://www.roblox.com/users/profile?username="+encodeURIComponent(data.username);step.hidden=false;message.textContent="Code created. It expires in 10 minutes."}
+  try{const data=await postJSON("/api/verification/start",{username});document.getElementById("verification-code").textContent=data.code;document.getElementById("profile-link").href="https://www.roblox.com/users/"+encodeURIComponent(data.userId)+"/profile";step.hidden=false;message.textContent="Code created. It expires in 10 minutes."}
   catch(err){message.textContent=err.message}
 });
 document.getElementById("copy-code").addEventListener("click",async()=>{try{await navigator.clipboard.writeText(document.getElementById("verification-code").textContent);message.textContent="Code copied."}catch{message.textContent="Select and copy the code above."}});
