@@ -160,6 +160,55 @@ async function handle(request, env) {
   }
 
 
+
+  if (url.pathname === "/api/sessions" && request.method === "GET") {
+    const session = await unseal(cookie(request,COOKIE),env.SESSION_SECRET);
+    if (!session || session.expiresAt < Date.now()) return json({error:"Please sign in to view training sessions."},401);
+    if (!env.DB) return json({error:"Training database is not connected. Add the sessions tables to the D1 database."},503);
+    try {
+      const result = await env.DB.prepare("SELECT * FROM training_sessions ORDER BY start_at DESC LIMIT 100").all();
+      return json({sessions:result.results||[]});
+    } catch (error) { return json({error:"Training sessions are not set up yet. Run the sessions-schema.sql file in your D1 console."},503); }
+  }
+  if (url.pathname === "/api/sessions" && request.method === "POST") {
+    if (!sameOrigin(request,url)) return json({error:"Invalid request origin."},403);
+    const session = await unseal(cookie(request,COOKIE),env.SESSION_SECRET);
+    if (!session || session.expiresAt < Date.now()) return json({error:"Please sign in."},401);
+    try {
+      const role = await getGroupRole(session.userId);
+      if (!role || role.rank < 151) return json({error:"Only HR Officer (rank 151+) and above can schedule training sessions."},403);
+      if (!env.DB) return json({error:"Training database is not connected. Add the sessions tables to the D1 database."},503);
+      const body = await request.json();
+      const title = String(body.title||"").trim().slice(0,70), track = String(body.track||"");
+      const startAt = String(body.startAt||""), assistant = String(body.assistantUsername||"").trim().slice(0,20), notes = String(body.notes||"").trim().slice(0,500);
+      if (!title) return json({error:"Enter a training name."},400);
+      if (!["Store Colleague","Security","Other"].includes(track)) return json({error:"Choose a valid training pathway."},400);
+      const date = new Date(startAt);
+      if (!startAt || !Number.isFinite(date.getTime()) || date.getTime() < Date.now()-60000) return json({error:"Choose a valid future date and time."},400);
+      if (assistant && !/^[A-Za-z0-9_]{3,20}$/.test(assistant)) return json({error:"Enter a valid Roblox assistant username."},400);
+      const id = randomToken(18), now = new Date().toISOString();
+      await env.DB.prepare("INSERT INTO training_sessions (id,title,track,start_at,host_user_id,host_username,host_role,assistant_username,status,notes,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)").bind(id,title,track,date.toISOString(),session.userId,session.username,role.name,assistant||null,"scheduled",notes,now).run();
+      return json({ok:true,id});
+    } catch (error) { return json({error:error.message||"Could not schedule the session."},503); }
+  }
+  const sessionStatusMatch = url.pathname.match(/^\/api\/sessions\/([A-Za-z0-9_-]+)\/status$/);
+  if (sessionStatusMatch && request.method === "POST") {
+    if (!sameOrigin(request,url)) return json({error:"Invalid request origin."},403);
+    const session = await unseal(cookie(request,COOKIE),env.SESSION_SECRET);
+    if (!session || session.expiresAt < Date.now()) return json({error:"Please sign in."},401);
+    try {
+      const role = await getGroupRole(session.userId);
+      if (!role || role.rank < 151) return json({error:"Only HR Officer (rank 151+) and above can manage training sessions."},403);
+      if (!env.DB) return json({error:"Training database is not connected."},503);
+      const body = await request.json(), status = String(body.status||"");
+      if (!["active","completed","cancelled"].includes(status)) return json({error:"Invalid session status."},400);
+      const id = sessionStatusMatch[1];
+      const result = await env.DB.prepare("UPDATE training_sessions SET status=? WHERE id=? AND status IN ('scheduled','active')").bind(status,id).run();
+      if (!result.meta?.changes) return json({error:"Session not found or already closed."},404);
+      return json({ok:true,status});
+    } catch (error) { return json({error:error.message||"Could not update session status."},503); }
+  }
+
   if (url.pathname === "/api/ranking/requests" && request.method === "GET") {
     const session = await unseal(cookie(request,COOKIE),env.SESSION_SECRET);
     if (!session || session.expiresAt < Date.now()) return json({error:"Please sign in."},401);
@@ -224,7 +273,7 @@ async function handle(request, env) {
     if (!session || session.expiresAt < Date.now()) return json({authenticated:false});
     return json({authenticated:true,user:{
       userId:session.userId,username:session.username,displayName:session.displayName,
-      profile:session.profile,roleName:session.roleName,rank:session.rank,isStaff:session.rank >= 3,canRank:session.rank >= 51,canApproveRank:session.rank > 150
+      profile:session.profile,roleName:session.roleName,rank:session.rank,isStaff:session.rank >= 3,canRank:session.rank >= 51,canApproveRank:session.rank > 150,canHostSessions:session.rank >= 151
     }});
   }
 
