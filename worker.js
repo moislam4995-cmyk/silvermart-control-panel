@@ -53,7 +53,12 @@ function json(data, status=200, headers={}) {
   return new Response(JSON.stringify(data), {status, headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store",...headers}});
 }
 function redirect(url, headers={}) {
-  return new Response(null, {status:302,headers:{Location:url,...headers}});
+  const out = new Headers({Location:url});
+  for (const [key,value] of Object.entries(headers)) {
+    if (Array.isArray(value)) value.forEach(item => out.append(key,item));
+    else out.set(key,value);
+  }
+  return new Response(null, {status:302,headers:out});
 }
 async function getGroupRole(userId) {
   const response = await fetch("https://groups.roblox.com/v2/users/" + encodeURIComponent(userId) + "/groups/roles", {headers:{"Accept":"application/json"}});
@@ -65,6 +70,7 @@ async function getGroupRole(userId) {
 }
 async function handle(request, env) {
   const url = new URL(request.url);
+  if (!url.pathname.startsWith("/auth/") && !url.pathname.startsWith("/api/")) return env.ASSETS.fetch(request);
   if (!env.SESSION_SECRET || env.SESSION_SECRET.length < 32) return json({error:"Server setup incomplete: SESSION_SECRET must be configured."},503);
 
   if (url.pathname === "/auth/login" && request.method === "GET") {
