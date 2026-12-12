@@ -32,10 +32,10 @@
     <div class="sidebar-bottom"><i></i> Silvermart workspace <b>PREVIEW</b></div>
   </aside>
   <main>
-    <header class="topbar"><button id="menu" class="menu" aria-label="Open menu">☰</button><div class="breadcrumb">Silvermart <span>/</span> <b id="crumb">Overview</b></div><div class="top-right"><span class="preview-pill">DEVELOPMENT PREVIEW</span><span class="avatar" id="avatar">SM</span><a class="login-link" id="login-link" href="/auth/login">Sign in with Roblox</a><span class="signed-in" id="signed-in" hidden></span><button class="logout-link" id="logout" hidden>Sign out</button></div></header>
+    <header class="topbar"><button id="menu" class="menu" aria-label="Open menu">☰</button><div class="breadcrumb">Silvermart <span>/</span> <b id="crumb">Overview</b></div><div class="top-right"><span class="preview-pill">STAFF WORKSPACE</span><span class="avatar" id="avatar">SM</span><a class="login-link" id="login-link" href="#login">Sign in with Roblox</a><span class="signed-in" id="signed-in" hidden></span><button class="logout-link" id="logout" hidden>Sign out</button></div></header>
     <section class="content">
       <div class="welcome"><div><p class="eyebrow">STAFF WORKSPACE</p><h1 id="heading">Overview</h1><p class="muted" id="description">Your Silvermart operations at a glance.</p></div><button class="primary" id="create">＋ Create session</button></div>
-      <div class="notice" id="setup-notice"><span>i</span><div><b>Website preview</b><p>Roblox sign-in is being prepared. Live staff tools will be enabled in stages after the backend is configured and deployed.</p></div></div>
+      <div class="notice" id="setup-notice"><span>i</span><div><b>Secure Roblox account verification</b><p>Sign in by proving ownership of your Roblox account. No government ID or Roblox OAuth application is needed.</p></div></div>
       <div class="stats">
         <article class="stat"><small>GROUP MEMBERS</small><strong>—</strong><p>Connect Roblox to load live data</p></article>
         <article class="stat"><small>ACTIVE SESSIONS</small><strong>0</strong><p>No live session feed connected</p></article>
@@ -61,6 +61,26 @@
       <footer>Silvermart Control Panel <span>•</span> Staff management workspace</footer>
     </section>
   </main>
+</div>
+<div class="modal-backdrop" id="login-modal" hidden>
+  <section class="login-modal" role="dialog" aria-modal="true" aria-labelledby="login-title">
+    <button class="modal-close" id="close-login" aria-label="Close">×</button>
+    <p class="eyebrow">SILVERMART ACCOUNT</p><h2 id="login-title">Sign in with Roblox</h2>
+    <p class="modal-copy">Verify your Roblox account using your public profile description. No government ID, password or OAuth app required.</p>
+    <form id="username-form">
+      <label for="roblox-username">Roblox username</label>
+      <input id="roblox-username" name="username" autocomplete="username" minlength="3" maxlength="20" required placeholder="Enter your Roblox username">
+      <button class="primary wide" type="submit">Get verification code</button>
+    </form>
+    <div id="verification-step" hidden>
+      <p class="modal-copy">Copy this code into your Roblox profile's About / Description field, save your profile, then return here.</p>
+      <div class="verification-code"><code id="verification-code"></code><button type="button" id="copy-code">Copy</button></div>
+      <a class="profile-link" id="profile-link" target="_blank" rel="noopener">Open your Roblox profile ↗</a>
+      <button class="primary wide" id="confirm-verification" type="button">I've updated my profile — verify me</button>
+    </div>
+    <p class="form-message" id="login-message" role="status"></p>
+    <p class="privacy-note">Remove the temporary code from your profile after verification. Never enter your Roblox password here.</p>
+  </section>
 </div>
 <script src="app.js"></script>
 </body></html>
