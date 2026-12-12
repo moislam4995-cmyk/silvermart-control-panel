@@ -161,6 +161,16 @@ async function handle(request, env) {
 
 
 
+  if (url.pathname === "/api/qualifications" && request.method === "GET") {
+    const session = await unseal(cookie(request,COOKIE),env.SESSION_SECRET);
+    if (!session || session.expiresAt < Date.now()) return json({error:"Please sign in to view training qualifications."},401);
+    if (!env.DB) return json({error:"Training database is not connected."},503);
+    try {
+      const rows = await env.DB.prepare("SELECT a.trainee_user_id,a.trainee_username,a.attendance,a.result,a.updated_at,a.recorded_by_username,s.id AS session_id,s.title,s.track,s.start_at,s.status AS session_status FROM training_attendance a INNER JOIN training_sessions s ON s.id=a.session_id ORDER BY a.updated_at DESC LIMIT 500").all();
+      return json({records:rows.results||[]});
+    } catch { return json({error:"Training records are not set up. Check that the sessions and attendance tables have been created."},503); }
+  }
+
   if (url.pathname === "/api/sessions" && request.method === "GET") {
     const session = await unseal(cookie(request,COOKIE),env.SESSION_SECRET);
     if (!session || session.expiresAt < Date.now()) return json({error:"Please sign in to view training sessions."},401);
