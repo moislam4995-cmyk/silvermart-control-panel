@@ -188,8 +188,19 @@ async function handle(request, env) {
       if (assistant && !/^[A-Za-z0-9_]{3,20}$/.test(assistant)) return json({error:"Enter a valid Roblox assistant username."},400);
       const id = randomToken(18), now = new Date().toISOString();
       await env.DB.prepare("INSERT INTO training_sessions (id,title,track,start_at,host_user_id,host_username,host_role,assistant_username,status,notes,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)").bind(id,title,track,date.toISOString(),session.userId,session.username,role.name,assistant||null,"scheduled",notes,now).run();
+      await env.DB.prepare("INSERT INTO training_session_activity (id,session_id,event,details,actor_user_id,actor_username,actor_role,created_at) VALUES (?,?,?,?,?,?,?,?)").bind(randomToken(18),id,"session_created","Created the training session.",session.userId,session.username,role.name,now).run();
       return json({ok:true,id});
     } catch (error) { return json({error:error.message||"Could not schedule the session."},503); }
+  }
+  const sessionActivityMatch = url.pathname.match(/^\/api\/sessions\/([A-Za-z0-9_-]+)\/activity$/);
+  if (sessionActivityMatch && request.method === "GET") {
+    const session = await unseal(cookie(request,COOKIE),env.SESSION_SECRET);
+    if (!session || session.expiresAt < Date.now()) return json({error:"Please sign in."},401);
+    if (!env.DB) return json({error:"Training database is not connected."},503);
+    try {
+      const rows = await env.DB.prepare("SELECT event,details,actor_username,actor_role,created_at FROM training_session_activity WHERE session_id=? ORDER BY created_at DESC LIMIT 50").bind(sessionActivityMatch[1]).all();
+      return json({activity:rows.results||[]});
+    } catch { return json({error:"Session activity table is not set up. Run session-activity-schema.sql in your D1 console."},503); }
   }
   const attendanceMatch = url.pathname.match(/^\/api\/sessions\/([A-Za-z0-9_-]+)\/attendance$/);
   if (attendanceMatch && request.method === "GET") {
@@ -260,6 +271,8 @@ async function handle(request, env) {
       const id = serverStatusMatch[1];
       const result = await env.DB.prepare("UPDATE training_sessions SET server_status=? WHERE id=?").bind(serverStatus,id).run();
       if (!result.meta?.changes) return json({error:"Training session not found."},404);
+      const actorRole = await getGroupRole(session.userId);
+      await env.DB.prepare("INSERT INTO training_session_activity (id,session_id,event,details,actor_user_id,actor_username,actor_role,created_at) VALUES (?,?,?,?,?,?,?,?)").bind(randomToken(18),id,"server_status","Changed server status to "+serverStatus+".",session.userId,session.username,actorRole?.name||"Staff",new Date().toISOString()).run();
       return json({ok:true,serverStatus});
     } catch (error) { return json({error:error.message||"Could not update server status. Check that the server_status database column has been added."},503); }
   }
@@ -277,6 +290,7 @@ async function handle(request, env) {
       const id = sessionStatusMatch[1];
       const result = await env.DB.prepare("UPDATE training_sessions SET status=? WHERE id=? AND status IN ('scheduled','active')").bind(status,id).run();
       if (!result.meta?.changes) return json({error:"Session not found or already closed."},404);
+      await env.DB.prepare("INSERT INTO training_session_activity (id,session_id,event,details,actor_user_id,actor_username,actor_role,created_at) VALUES (?,?,?,?,?,?,?,?)").bind(randomToken(18),id,"session_status","Changed session status to "+status+".",session.userId,session.username,role.name,new Date().toISOString()).run();
       return json({ok:true,status});
     } catch (error) { return json({error:error.message||"Could not update session status."},503); }
   }
