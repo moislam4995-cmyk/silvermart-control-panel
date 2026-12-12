@@ -87,7 +87,7 @@ async function handle(request, env) {
       if (!role || role.rank < 3) return json({error:"This account is not eligible. You must be in Silvermart at Trainee rank or above."},403);
       const code = "SILVERMART-" + randomToken(6).toUpperCase().replace(/[-_]/g,"").slice(0,8);
       const challenge = await seal({userId:String(user.id),username:user.name,code,expiresAt:Date.now()+10*60*1000},env.SESSION_SECRET);
-      return json({ok:true,username:user.name,userId:String(user.id),code,expiresInMinutes:10},{"Set-Cookie":setCookie(CHALLENGE_COOKIE,challenge,600)});
+      return json({ok:true,username:user.name,userId:String(user.id),code,expiresInMinutes:10},200,{"Set-Cookie":setCookie(CHALLENGE_COOKIE,challenge,600)});
     } catch {
       return json({error:"Roblox could not be reached. Please wait a moment and try again."},502);
     }
@@ -112,7 +112,7 @@ async function handle(request, env) {
         roleName:role.name,rank:role.rank,issuedAt:Date.now(),expiresAt:Date.now()+SESSION_SECONDS*1000
       },env.SESSION_SECRET);
       return json({ok:true,user:{username:challenge.username,displayName:profile.displayName || challenge.username,roleName:role.name,rank:role.rank}},
-        200,{"Set-Cookie":[setCookie(COOKIE,session,SESSION_SECONDS),clearCookie(CHALLENGE_COOKIE)]});
+        200,{"Set-Cookie":setCookie(COOKIE,session,SESSION_SECONDS)});
     } catch {
       return json({error:"We couldn't check your Roblox profile right now. Please try again."},502);
     }
