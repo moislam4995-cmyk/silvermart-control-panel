@@ -1,6 +1,42 @@
 const pages={overview:["Overview","Your Silvermart operations at a glance."],members:["Members","Search and review Silvermart group members."],sessions:["Training sessions","Schedule sessions, assign trainers and record trainee outcomes."],shifts:["Shifts","Manage store shifts, hosts and attendance."],activity:["Activity","Review staff activity reported by connected Roblox experiences."],ranking:["Ranking","Review promotion requests and ranking history."],moderation:["Moderation","Manage staff cases, warnings and moderation records."],logbook:["Logbook","Search the audit trail for staff and management actions."],reports:["Reports","Prepare operational and session reports."],integrations:["Integrations","Connect Roblox, Discord webhooks and Trello securely."],settings:["Settings","Configure roles, permissions and workspace preferences."]};
 const nav=[...document.querySelectorAll("[data-page]")];
-function show(page){const p=pages[page]||pages.overview;document.getElementById("heading").textContent=p[0];document.getElementById("crumb").textContent=p[0];document.getElementById("description").textContent=p[1];nav.forEach(a=>a.classList.toggle("active",a.dataset.page===page));const ids=[".welcome",".notice",".stats",".columns",".activity"];let box=document.getElementById("placeholder");if(page==="overview"){if(box)box.remove();ids.forEach(s=>document.querySelector(s).hidden=false)}else{ids.forEach(s=>document.querySelector(s).hidden=true);if(!box){box=document.createElement("div");box.id="placeholder";box.className="placeholder";document.querySelector(".content").insertBefore(box,document.querySelector("footer"))}box.innerHTML="<b>"+p[0]+"</b>"+p[1]+"<br><br>This section is included in the dashboard structure. Live records and actions will be enabled as the secure backend and Roblox connections are implemented."}document.getElementById("sidebar").classList.remove("open")}
+let members=[],memberCursor=null,membersLoaded=false;
+function show(page){const p=pages[page]||pages.overview;document.getElementById("heading").textContent=p[0];document.getElementById("crumb").textContent=p[0];document.getElementById("description").textContent=p[1];nav.forEach(a=>a.classList.toggle("active",a.dataset.page===page));const ids=[".welcome",".notice",".stats",".columns",".activity"];let box=document.getElementById("placeholder");if(box)box.remove();if(page==="overview"){ids.forEach(s=>document.querySelector(s).hidden=false);document.getElementById("members-view").hidden=true}else{ids.forEach(s=>document.querySelector(s).hidden=true);document.getElementById("members-view").hidden=page!=="members";if(page!=="members"){box=document.createElement("div");box.id="placeholder";box.className="placeholder";box.textContent=p[0]+" — "+p[1]+" This section will be enabled as its secure backend is implemented.";document.querySelector(".content").insertBefore(box,document.querySelector("footer"))}else if(!membersLoaded)loadMembers(true)}document.getElementById("sidebar").classList.remove("open")}
+
+function renderMembers(){
+  const query=document.getElementById("member-search").value.trim().toLowerCase();
+  const filtered=members.filter(m=>[m.username,m.displayName,m.roleName].some(v=>String(v||"").toLowerCase().includes(query)));
+  const list=document.getElementById("member-list");list.replaceChildren();
+  document.getElementById("member-count").textContent=query?filtered.length+" matches · "+members.length+" loaded":members.length+" members loaded";
+  if(!filtered.length){const empty=document.createElement("div");empty.className="member-loading";empty.textContent=query?"No members match your search.":"No members were returned.";list.append(empty);return}
+  filtered.forEach(m=>{
+    const row=document.createElement("a");row.className="member-row";row.href="https://www.roblox.com/users/"+encodeURIComponent(m.userId)+"/profile";row.target="_blank";row.rel="noopener";
+    const avatar=document.createElement("span");avatar.className="member-avatar";avatar.textContent=(m.displayName||m.username||"?").slice(0,1).toUpperCase();
+    const identity=document.createElement("span");identity.className="member-identity";
+    const display=document.createElement("b");display.textContent=m.displayName||m.username;
+    const username=document.createElement("small");username.textContent="@"+m.username;
+    identity.append(display,username);
+    const rank=document.createElement("span");rank.className="member-rank";rank.textContent=m.roleName+" · "+m.rank;
+    const arrow=document.createElement("span");arrow.className="member-arrow";arrow.textContent="↗";
+    row.append(avatar,identity,rank,arrow);list.append(row);
+  });
+}
+async function loadMembers(reset=false){
+  const error=document.getElementById("members-error"),more=document.getElementById("load-more-members");
+  error.textContent="";more.disabled=true;more.textContent="Loading…";
+  if(reset){members=[];memberCursor=null;document.getElementById("member-list").textContent="Loading Silvermart members…"}
+  try{
+    const endpoint="/api/members"+(memberCursor?"?cursor="+encodeURIComponent(memberCursor):"");
+    const response=await fetch(endpoint,{credentials:"same-origin",headers:{Accept:"application/json"}});
+    const data=await response.json();if(!response.ok)throw new Error(data.error||"Could not load members.");
+    members=members.concat(data.members||[]);memberCursor=data.nextCursor||null;membersLoaded=true;renderMembers();
+    more.hidden=!memberCursor;
+  }catch(err){error.textContent=err.message;more.hidden=true}
+  finally{more.disabled=false;more.textContent="Load more members"}
+}
+document.getElementById("member-search").addEventListener("input",renderMembers);
+document.getElementById("load-more-members").addEventListener("click",()=>loadMembers(false));
+
 nav.forEach(a=>a.addEventListener("click",e=>{e.preventDefault();const page=a.dataset.page;history.replaceState(null,"","#"+page);show(page)}));
 document.querySelectorAll("[data-go]").forEach(b=>b.addEventListener("click",()=>{history.replaceState(null,"","#"+b.dataset.go);show(b.dataset.go)}));
 document.getElementById("menu").addEventListener("click",()=>document.getElementById("sidebar").classList.toggle("open"));
