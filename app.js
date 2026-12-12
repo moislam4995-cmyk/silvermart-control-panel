@@ -102,10 +102,22 @@ async function loadSessions(){
       details.append(title,sub,status);
       if(item.notes){const note=document.createElement("small");note.textContent=item.notes;details.append(note)}
       row.append(details);
-      if(canHost&&["scheduled","active"].includes(item.status)){
+      if((canHost&&["scheduled","active"].includes(item.status))||(currentUser&&currentUser.canDeleteSessions)){
         const actions=document.createElement("div");actions.className="ranking-actions";
-        const choices=item.status==="scheduled"?[["active","Start"]]:[["completed","Complete"],["cancelled","Cancel"]];
-        choices.forEach(([statusValue,label])=>{const btn=document.createElement("button");btn.type="button";btn.className="ranking-decision";btn.textContent=label;btn.addEventListener("click",async()=>{btn.disabled=true;try{await postJSON("/api/sessions/"+encodeURIComponent(item.id)+"/status",{status:statusValue});await loadSessions()}catch(e){document.getElementById("session-message").textContent=e.message;btn.disabled=false}});actions.append(btn)});
+        if(canHost&&["scheduled","active"].includes(item.status)){
+          const choices=item.status==="scheduled"?[["active","Start"]]:[["completed","Complete"],["cancelled","Cancel"]];
+          choices.forEach(([statusValue,label])=>{const btn=document.createElement("button");btn.type="button";btn.className="ranking-decision";btn.textContent=label;btn.addEventListener("click",async()=>{btn.disabled=true;try{await postJSON("/api/sessions/"+encodeURIComponent(item.id)+"/status",{status:statusValue});await loadSessions()}catch(e){document.getElementById("session-message").textContent=e.message;btn.disabled=false}});actions.append(btn)});
+        }
+        if(currentUser&&currentUser.canDeleteSessions){
+          const deleteBtn=document.createElement("button");deleteBtn.type="button";deleteBtn.className="ranking-decision";deleteBtn.textContent="Delete session";
+          deleteBtn.addEventListener("click",async()=>{
+            if(!window.confirm("Permanently delete this training session and its attendance records?"))return;
+            deleteBtn.disabled=true;
+            try{const response=await fetch("/api/sessions/"+encodeURIComponent(item.id),{method:"DELETE",credentials:"same-origin",headers:{Accept:"application/json"}});const data=await response.json();if(!response.ok)throw new Error(data.error||"Could not delete session.");await loadSessions()}
+            catch(error){document.getElementById("session-message").textContent=error.message;deleteBtn.disabled=false}
+          });
+          actions.append(deleteBtn);
+        }
         row.append(actions);
       }
       const attendancePanel=document.createElement("div");attendancePanel.className="attendance-panel";
