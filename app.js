@@ -1,4 +1,4 @@
-const pages={overview:["Overview","Your Silvermart operations at a glance."],members:["Members","Search and review Silvermart group members."],sessions:["Training sessions","Schedule sessions, assign trainers and record trainee outcomes."],shifts:["Shifts","Manage store shifts, hosts and attendance."],activity:["Activity","Review staff activity reported by connected Roblox experiences."],ranking:["Ranking","Review promotion requests and ranking history."],moderation:["Moderation","Manage staff cases, warnings and moderation records."],logbook:["Logbook","Search the audit trail for staff and management actions."],reports:["Reports","Prepare operational and session reports."],integrations:["Integrations","Connect Roblox, Discord webhooks and Trello securely."],settings:["Settings","Configure roles, permissions and workspace preferences."]};
+const pages={overview:["Overview","Your Silvermart operations at a glance."],members:["Members","Search and review Silvermart group members."],sessions:["Training sessions","Schedule sessions, assign trainers and record trainee outcomes."],qualifications:["Training qualifications","Search trainee training history and review recorded outcomes."],shifts:["Shifts","Manage store shifts, hosts and attendance."],activity:["Activity","Review staff activity reported by connected Roblox experiences."],ranking:["Ranking","Review promotion requests and ranking history."],moderation:["Moderation","Manage staff cases, warnings and moderation records."],logbook:["Logbook","Search the audit trail for staff and management actions."],reports:["Reports","Prepare operational and session reports."],integrations:["Integrations","Connect Roblox, Discord webhooks and Trello securely."],settings:["Settings","Configure roles, permissions and workspace preferences."]};
 const nav=[...document.querySelectorAll("[data-page]")];
 let members=[],memberCursor=null,membersLoaded=false,currentUser=null;
 const plannedRanks=[
@@ -14,6 +14,7 @@ function show(page){
   let box=document.getElementById("placeholder");if(box)box.remove();
   document.getElementById("ranking-view").hidden=page!=="ranking";
   document.getElementById("sessions-view").hidden=page!=="sessions";
+  document.getElementById("qualifications-view").hidden=page!=="qualifications";
   if(page==="overview"){
     ids.forEach(s=>document.querySelector(s).hidden=false);
     document.getElementById("members-view").hidden=true;
@@ -25,6 +26,7 @@ function show(page){
     if(page==="members"&&!membersLoaded)loadMembers(true);
     else if(page==="ranking")loadRankingWorkspace();
     else if(page==="sessions")loadSessions();
+    else if(page==="qualifications")loadQualifications();
     else{
       box=document.createElement("div");box.id="placeholder";box.className="placeholder";
       box.textContent=p[0]+" — "+p[1]+" This section will be enabled as its secure backend is implemented.";
@@ -92,6 +94,36 @@ async function loadAttendance(sessionId, target){
     });
   }catch(error){target.textContent=error.message}
 }
+async function loadQualifications(){
+  const box=document.getElementById("qualification-records"), summary=document.getElementById("qualification-summary");
+  box.textContent="Loading trainee records…";summary.textContent="";
+  try{
+    const response=await fetch("/api/qualifications",{credentials:"same-origin",headers:{Accept:"application/json"}});
+    const data=await response.json();if(!response.ok)throw new Error(data.error||"Could not load training qualifications.");
+    const records=data.records||[];
+    const people=new Set(records.map(r=>r.trainee_user_id));
+    summary.textContent=people.size+" trainees · "+records.length+" training records";
+    const query=document.getElementById("qualification-search").value.trim().toLowerCase();
+    const pathway=document.getElementById("qualification-track").value;
+    const outcome=document.getElementById("qualification-result").value;
+    const filtered=records.filter(r=>(!query||[r.trainee_username,r.title,r.track].join(" ").toLowerCase().includes(query))&&
+      (pathway==="all"||r.track===pathway)&&(outcome==="all"||r.result===outcome));
+    box.replaceChildren();
+    if(!filtered.length){box.textContent=records.length?"No training records match these filters.":"No trainee results have been recorded yet.";return}
+    filtered.forEach(r=>{
+      const row=document.createElement("div");row.className="ranking-record";
+      const details=document.createElement("div");details.className="ranking-record-details";
+      const title=document.createElement("b");title.textContent=r.trainee_username+" · "+r.track;
+      const session=document.createElement("small");session.textContent=r.title+" · "+new Date(r.start_at).toLocaleString();
+      const result=document.createElement("span");result.className="ranking-status "+(r.result==="passed"?"completed":r.result==="failed"?"cancelled":"scheduled");result.textContent=r.result.toUpperCase()+" · "+r.attendance.toUpperCase();
+      const meta=document.createElement("small");meta.textContent="Recorded by "+r.recorded_by_username+" · Updated "+new Date(r.updated_at).toLocaleString();
+      details.append(title,session,result,meta);row.append(details);
+      const profile=document.createElement("a");profile.href="https://www.roblox.com/users/"+encodeURIComponent(r.trainee_user_id)+"/profile";profile.target="_blank";profile.rel="noopener";profile.className="ranking-decision";profile.textContent="Roblox profile";row.append(profile);
+      box.append(row);
+    });
+  }catch(error){box.textContent=error.message}
+}
+
 let sessionStatusFilter="all", sessionSearchTerm="";
 async function loadSessions(){
   const box=document.getElementById("sessions-list"), form=document.getElementById("session-form"), access=document.getElementById("sessions-access-denied");
@@ -247,6 +279,9 @@ async function loadRankingData(){
 }
 
 document.getElementById("member-search").addEventListener("input",renderMembers);
+document.getElementById("qualification-search").addEventListener("input",loadQualifications);
+document.getElementById("qualification-track").addEventListener("change",loadQualifications);
+document.getElementById("qualification-result").addEventListener("change",loadQualifications);
 document.getElementById("load-more-members").addEventListener("click",()=>loadMembers(false));
 
 nav.forEach(a=>a.addEventListener("click",e=>{e.preventDefault();const page=a.dataset.page;history.replaceState(null,"","#"+page);show(page)}));
