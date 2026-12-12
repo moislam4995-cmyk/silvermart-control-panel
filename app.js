@@ -109,11 +109,11 @@ async function loadRankingData(){
       const sub=document.createElement("small");sub.textContent="Current: "+item.current_role+" ("+item.current_rank+") · Requested by "+item.requester_username+" · "+new Date(item.created_at).toLocaleString();
       const status=document.createElement("span");status.className="ranking-status "+item.status;status.textContent=item.status.toUpperCase();
       details.append(title,sub,status);row.append(details);
-      if(item.status==="pending"&&item.requester_user_id!==String(currentUser.userId)){
+      if(item.status==="pending"&&currentUser&&currentUser.canApproveRank&&item.requester_user_id!==String(currentUser.userId)){
         const actions=document.createElement("div");actions.className="ranking-actions";
         ["approved","rejected"].forEach(decision=>{const button=document.createElement("button");button.type="button";button.className="ranking-decision";button.textContent=decision==="approved"?"Approve":"Reject";button.addEventListener("click",async()=>{button.disabled=true;try{await postJSON("/api/ranking/requests/"+encodeURIComponent(item.id)+"/decision",{decision});await loadRankingData()}catch(error){message.textContent=error.message;button.disabled=false}});actions.append(button)});
         row.append(actions);
-      }else if(item.status==="pending"){const note=document.createElement("small");note.textContent="You cannot decide your own request.";row.append(note)}
+      }else if(item.status==="pending"){const note=document.createElement("small");note.textContent=(item.requester_user_id===String(currentUser.userId))?"You cannot decide your own request.":(currentUser&&currentUser.canApproveRank?"":"Only staff above rank 150 can approve or reject requests.");row.append(note)}
       requestsBox.append(row);
     });
     auditBox.replaceChildren();
