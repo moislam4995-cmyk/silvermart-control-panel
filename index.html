@@ -17,6 +17,7 @@
       <a class="nav-link active" href="#overview" data-page="overview">▦ <span>Overview</span></a>
       <a class="nav-link" href="#members" data-page="members">♙ <span>Members</span></a>
       <a class="nav-link" href="#sessions" data-page="sessions">▣ <span>Training sessions</span></a>
+      <a class="nav-link" href="#qualifications" data-page="qualifications">✓ <span>Qualifications</span></a>
       <a class="nav-link" href="#shifts" data-page="shifts">◷ <span>Shifts</span></a>
       <a class="nav-link" href="#activity" data-page="activity">⌁ <span>Activity</span></a>
       <a class="nav-link" href="#ranking" data-page="ranking">⇧ <span>Ranking</span></a>
@@ -73,6 +74,22 @@
           <div class="panel sessions-panel"><div class="panel-title"><div><h2>Training schedule</h2><p>Upcoming and previous sessions.</p></div><button id="refresh-sessions" class="ranking-decision" type="button">Refresh</button></div><div class="session-filters"><label for="session-status-filter">Filter status</label><select id="session-status-filter"><option value="all">All sessions</option><option value="scheduled">Scheduled</option><option value="active">Active</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option></select><label for="session-search">Search sessions</label><input id="session-search" type="search" placeholder="Search title, pathway or host…"></div><div id="sessions-list" class="ranking-records">Loading sessions…</div></div>
           <p class="member-footnote">Hosts can record each Silvermart trainee as present or absent and save a pending, passed or failed result. Records are stored on this website; Roblox teleporting and automatic rank changes are not connected.</p>
         </div>
+      </section>
+      <section id="qualifications-view" class="ranking-view" hidden>
+        <div class="panel ranking-panel">
+          <div class="panel-title"><div><h2>Trainee training history</h2><p>Review attendance and outcomes recorded for Silvermart training sessions.</p></div></div>
+          <div id="qualification-summary" class="member-count"></div>
+          <div class="session-filters">
+            <label for="qualification-search">Search trainee or session</label>
+            <input id="qualification-search" type="search" placeholder="Roblox username or training name…">
+            <label for="qualification-track">Pathway</label>
+            <select id="qualification-track"><option value="all">All pathways</option><option value="Store Colleague">Store Colleague</option><option value="Security">Security</option><option value="Other">Other</option></select>
+            <label for="qualification-result">Result</label>
+            <select id="qualification-result"><option value="all">All results</option><option value="pending">Pending</option><option value="passed">Passed</option><option value="failed">Failed</option></select>
+          </div>
+          <div id="qualification-records" class="ranking-records">Loading trainee records…</div>
+        </div>
+        <p class="member-footnote">This tracker displays recorded session outcomes. It does not automatically issue certificates or change Roblox ranks.</p>
       </section>
       <section id="ranking-view" class="ranking-view" hidden>
         <div id="ranking-denied" class="ranking-notice" hidden>
