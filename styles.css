@@ -23,3 +23,5 @@
 .attendance-form input,.attendance-form select{min-width:0;width:100%;padding:10px;border:1px solid var(--line,#263247);border-radius:8px;background:var(--surface,#111c30);color:inherit}
 .attendance-records{display:grid;gap:6px}
 @media(max-width:680px){.attendance-form{grid-template-columns:1fr 1fr}.attendance-form input{grid-column:1/-1}.attendance-form button{grid-column:1/-1}}
+
+.logbook-view{margin-top:18px}
