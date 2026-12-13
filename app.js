@@ -12,6 +12,7 @@ function show(page){
   nav.forEach(a=>a.classList.toggle("active",a.dataset.page===page));
   const ids=[".notice",".stats",".columns",".activity"];
   let box=document.getElementById("placeholder");if(box)box.remove();
+  document.getElementById("logbook-view").hidden=page!=="logbook";
   document.getElementById("ranking-view").hidden=page!=="ranking";
   document.getElementById("sessions-view").hidden=page!=="sessions";
   document.getElementById("shifts-view").hidden=page!=="shifts";
@@ -25,6 +26,7 @@ function show(page){
     ids.forEach(s=>document.querySelector(s).hidden=true);
     document.getElementById("create").hidden=true;
     document.getElementById("members-view").hidden=page!=="members";
+    if(page==="logbook")loadLogbook();
     if(page==="members"&&!membersLoaded)loadMembers(true);
     else if(page==="ranking")loadRankingWorkspace();
     else if(page==="sessions")loadSessions();
@@ -355,6 +357,35 @@ document.getElementById("session-form").addEventListener("submit",async e=>{
 document.getElementById("refresh-sessions").addEventListener("click",loadSessions);
 document.getElementById("session-status-filter").addEventListener("change",event=>{sessionStatusFilter=event.target.value;loadSessions()});
 document.getElementById("session-search").addEventListener("input",event=>{sessionSearchTerm=event.target.value.trim().toLowerCase();loadSessions()});
+
+
+let logbookEntries=[];
+async function loadLogbook(){
+  const box=document.getElementById("logbook-records"),summary=document.getElementById("logbook-summary");
+  box.textContent="Loading management records…";summary.textContent="";
+  try{
+    const response=await fetch("/api/logbook",{credentials:"same-origin",headers:{Accept:"application/json"}});
+    const data=await response.json();if(!response.ok)throw new Error(data.error||"Could not load the logbook.");
+    logbookEntries=data.entries||[];renderLogbook();
+  }catch(error){box.textContent=error.message}
+}
+function renderLogbook(){
+  const box=document.getElementById("logbook-records"),summary=document.getElementById("logbook-summary");
+  const query=document.getElementById("logbook-search").value.trim().toLowerCase(),category=document.getElementById("logbook-category").value;
+  const rows=logbookEntries.filter(x=>(category==="all"||x.category===category)&&[x.category,x.event,x.details,x.actor_username,x.actor_role].join(" ").toLowerCase().includes(query));
+  summary.textContent=rows.length+" records shown · "+logbookEntries.length+" total loaded";
+  box.replaceChildren();
+  if(!rows.length){box.textContent="No management records match this search.";return}
+  rows.forEach(item=>{
+    const row=document.createElement("div");row.className="ranking-audit-row";
+    const title=document.createElement("b");title.textContent=item.category+" · "+String(item.event||"Activity").replaceAll("_"," ").toUpperCase();
+    const detail=document.createElement("small");detail.textContent=(item.details||"No additional details")+(item.actor_username?" · By "+item.actor_username:"")+(item.actor_role?" ("+item.actor_role+")":"")+" · "+new Date(item.created_at).toLocaleString();
+    row.append(title,detail);box.append(row);
+  });
+}
+document.getElementById("logbook-search").addEventListener("input",renderLogbook);
+document.getElementById("logbook-category").addEventListener("change",renderLogbook);
+document.getElementById("refresh-logbook").addEventListener("click",loadLogbook);
 
 function loadRankingWorkspace(){
   const denied=document.getElementById("ranking-denied"),workspace=document.getElementById("ranking-workspace");
