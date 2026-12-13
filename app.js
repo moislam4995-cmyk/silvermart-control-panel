@@ -13,6 +13,7 @@ function show(page){
   const ids=[".notice",".stats",".columns",".activity"];
   let box=document.getElementById("placeholder");if(box)box.remove();
   document.getElementById("logbook-view").hidden=page!=="logbook";
+  document.getElementById("settings-view").hidden=page!=="settings";
   document.getElementById("moderation-view").hidden=page!=="moderation";
   document.getElementById("ranking-view").hidden=page!=="ranking";
   document.getElementById("sessions-view").hidden=page!=="sessions";
@@ -35,6 +36,7 @@ function show(page){
     else if(page==="quotas")loadQuotas();
     else if(page==="logbook")loadLogbook();
     else if(page==="moderation")loadModeration();
+    else if(page==="settings")renderSettings();
     else{
       box=document.createElement("div");box.id="placeholder";box.className="placeholder";
       box.textContent=p[0]+" — "+p[1]+" This section will be enabled as its secure backend is implemented.";
@@ -532,8 +534,25 @@ document.getElementById("confirm-verification").addEventListener("click",async()
 async function loadAccount(){
   const login=document.getElementById("login-link"), signed=document.getElementById("signed-in"), avatar=document.getElementById("avatar"), logout=document.getElementById("logout"), notice=document.getElementById("setup-notice");
   try{const response=await fetch("/api/me",{credentials:"same-origin",headers:{Accept:"application/json"}});const data=await response.json();
-    if(data.authenticated&&data.user){currentUser=data.user;if(location.hash==="#ranking")loadRankingWorkspace();if(location.hash==="#sessions")loadSessions();if(location.hash==="#shifts")loadShifts();if(location.hash==="#quotas")loadQuotas();if(location.hash==="#moderation")loadModeration();login.hidden=true;signed.hidden=false;logout.hidden=false;signed.textContent=data.user.displayName+" · "+data.user.roleName;avatar.textContent=(data.user.displayName||"SM").slice(0,2).toUpperCase();if(notice){notice.querySelector("b").textContent="Signed in successfully";notice.querySelector("p").textContent="Welcome, "+data.user.displayName+". Your Silvermart role is "+data.user.roleName+" (rank "+data.user.rank+")."}}
+    if(data.authenticated&&data.user){currentUser=data.user;renderSettings();if(location.hash==="#ranking")loadRankingWorkspace();if(location.hash==="#sessions")loadSessions();if(location.hash==="#shifts")loadShifts();if(location.hash==="#quotas")loadQuotas();if(location.hash==="#moderation")loadModeration();login.hidden=true;signed.hidden=false;logout.hidden=false;signed.textContent=data.user.displayName+" · "+data.user.roleName;avatar.textContent=(data.user.displayName||"SM").slice(0,2).toUpperCase();if(notice){notice.querySelector("b").textContent="Signed in successfully";notice.querySelector("p").textContent="Welcome, "+data.user.displayName+". Your Silvermart role is "+data.user.roleName+" (rank "+data.user.rank+")."}}
   }catch(error){console.warn("Account status unavailable",error)}
+  if(!currentUser)renderSettings();
 }
+function renderSettings(){
+  const signed=!!currentUser;
+  document.getElementById("settings-display-name").textContent=signed?(currentUser.displayName||currentUser.username):"Not signed in";
+  document.getElementById("settings-username").textContent=signed?"@"+currentUser.username+" · Roblox user ID "+currentUser.userId:"Sign in with Roblox to view account details.";
+  document.getElementById("settings-role").textContent=signed?currentUser.roleName+" · Rank "+currentUser.rank:"No active session";
+  document.getElementById("settings-avatar").textContent=signed?(currentUser.displayName||currentUser.username).slice(0,2).toUpperCase():"SM";
+  document.getElementById("settings-signout").hidden=!signed;
+}
+document.getElementById("settings-refresh").addEventListener("click",async()=>{
+  const message=document.getElementById("settings-message"),button=document.getElementById("settings-refresh");
+  button.disabled=true;message.textContent="Refreshing account details…";
+  await loadAccount();
+  message.textContent=currentUser?"Account details refreshed.":"No active sign-in was found.";
+  button.disabled=false;
+});
+document.getElementById("settings-signout").addEventListener("click",()=>document.getElementById("logout").click());
 document.getElementById("logout").addEventListener("click",async()=>{await fetch("/auth/logout",{method:"POST",credentials:"same-origin"});location.reload()});
 loadAccount();
