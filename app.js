@@ -5,6 +5,7 @@ const plannedRanks=[
 [255,"Chief Executive Officer"],[254,"Managing Director"],[253,"Chief Operations Officer"],[252,"Chief Communications Officer"],[251,"Chief Corporate Officer"],[250,"Chief Staffing Officer"],[249,"Operations Director"],[248,"Board of Directors"],[202,"Lead Developer"],[201,"Developer"],[200,"Automation"],[151,"Human Resources Officer"],[150,"Public Relations Officer"],[104,"Store Manager"],[103,"Lead Manager"],[102,"Senior Manager"],[101,"Junior Manager"],[100,"Manager Intern"],[54,"Lead Supervisor"],[53,"Senior Supervisor"],[52,"Store Supervisor"],[51,"Junior Supervisor"],[50,"Supervisor Intern"],[17,"Lead Store Colleague"],[16,"Lead Security"],[15,"Senior Store Colleague"],[14,"Senior Security"],[13,"Store Colleague"],[12,"Security"],[11,"Junior Store Colleague"],[10,"Junior Security"],[3,"Trainee"],[2,"Noted Customer"],[1,"Customer"]
 ];
 function show(page){
+  if(page==="settings"&&(!currentUser||Number(currentUser.rank)<250)){page="overview";const denied=document.getElementById("settings-message");if(denied)denied.textContent="Settings are available only to Silvermart ranks 250 and above.";}
   const p=pages[page]||pages.overview;
   document.getElementById("heading").textContent=p[0];
   document.getElementById("crumb").textContent=p[0];
@@ -540,6 +541,11 @@ async function loadAccount(){
 }
 function renderSettings(){
   const signed=!!currentUser;
+  const allowed=!!(currentUser&&Number(currentUser.rank)>=250);
+  const settingsLink=document.querySelector('[data-page="settings"]');
+  if(settingsLink)settingsLink.hidden=!allowed;
+  const settingsView=document.getElementById("settings-view");
+  if(settingsView&&!allowed)settingsView.hidden=true;
   document.getElementById("settings-display-name").textContent=signed?(currentUser.displayName||currentUser.username):"Not signed in";
   document.getElementById("settings-username").textContent=signed?"@"+currentUser.username+" · Roblox user ID "+currentUser.userId:"Sign in with Roblox to view account details.";
   document.getElementById("settings-role").textContent=signed?currentUser.roleName+" · Rank "+currentUser.rank:"No active session";
