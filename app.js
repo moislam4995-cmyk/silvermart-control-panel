@@ -26,13 +26,13 @@ function show(page){
     ids.forEach(s=>document.querySelector(s).hidden=true);
     document.getElementById("create").hidden=true;
     document.getElementById("members-view").hidden=page!=="members";
-    if(page==="logbook")loadLogbook();
     if(page==="members"&&!membersLoaded)loadMembers(true);
     else if(page==="ranking")loadRankingWorkspace();
     else if(page==="sessions")loadSessions();
     else if(page==="shifts")loadShifts();
     else if(page==="qualifications")loadQualifications();
     else if(page==="quotas")loadQuotas();
+    else if(page==="logbook")loadLogbook();
     else{
       box=document.createElement("div");box.id="placeholder";box.className="placeholder";
       box.textContent=p[0]+" — "+p[1]+" This section will be enabled as its secure backend is implemented.";
