@@ -182,6 +182,38 @@
         </div>
         <p class="member-footnote">This logbook combines audit records already saved by the website. It does not include Roblox game events that have not been connected.</p>
       </section>
+      <section id="settings-view" class="ranking-view settings-view" hidden>
+        <div class="settings-grid">
+          <article class="panel settings-panel">
+            <div class="panel-title"><div><h2>Account</h2><p>Your verified Roblox identity and current Silvermart role.</p></div><small>SECURE SESSION</small></div>
+            <div class="settings-account">
+              <div class="settings-avatar" id="settings-avatar">SM</div>
+              <div><b id="settings-display-name">Not signed in</b><span id="settings-username">Sign in with Roblox to view account details.</span><span id="settings-role">No active session</span></div>
+            </div>
+            <div class="settings-actions"><button type="button" class="ranking-decision" id="settings-refresh">Refresh account</button><button type="button" class="ranking-decision" id="settings-signout" hidden>Sign out</button></div>
+            <p class="settings-message" id="settings-message" role="status"></p>
+          </article>
+          <article class="panel settings-panel">
+            <div class="panel-title"><div><h2>Workspace information</h2><p>Silvermart Control Panel configuration.</p></div><small>READ ONLY</small></div>
+            <div class="settings-detail"><span>Roblox group ID</span><b>701042857</b></div>
+            <div class="settings-detail"><span>Main Store place ID</span><b>129013654859046</b></div>
+            <div class="settings-detail"><span>Application Centre place ID</span><b>81195466735417</b></div>
+            <div class="settings-detail"><span>Training Centre place ID</span><b>125153926270809</b></div>
+          </article>
+        </div>
+        <article class="panel settings-panel settings-permissions">
+          <div class="panel-title"><div><h2>Access and permissions</h2><p>Current role thresholds used by the website.</p></div><small>ROLE POLICY</small></div>
+          <div class="settings-permission-row"><div><b>Junior Supervisor · rank 51+</b><span>View and create moderation cases; submit ranking requests.</span></div></div>
+          <div class="settings-permission-row"><div><b>Human Resources Officer · rank 151+</b><span>Resolve moderation cases; approve or reject ranking requests.</span></div></div>
+          <div class="settings-permission-row"><div><b>Junior Manager · rank 101+</b><span>Create and manage training sessions and staff shifts; view quota records.</span></div></div>
+          <div class="settings-permission-row"><div><b>Board of Directors · rank 240+</b><span>Delete training sessions.</span></div></div>
+          <p class="member-footnote">These thresholds are enforced by the website backend. This page currently displays settings and access policy; it does not let users change role permissions or server secrets.</p>
+        </article>
+        <article class="panel settings-panel">
+          <div class="panel-title"><div><h2>Security</h2><p>Protect your Roblox account and workspace.</p></div><small>ACCOUNT SAFETY</small></div>
+          <p class="settings-security">Sign-in is verified through your public Roblox profile description. The control panel will never ask for your Roblox password, verification codes from other services, or private API keys.</p>
+        </article>
+      </section>
       <div class="notice" id="setup-notice"><span>i</span><div><b>Secure Roblox account verification</b><p>Sign in by proving ownership of your Roblox account. No government ID or Roblox OAuth application is needed.</p></div></div>
       <div class="stats">
         <article class="stat"><small>GROUP MEMBERS</small><strong>—</strong><p>Connect Roblox to load live data</p></article>
