@@ -148,6 +148,21 @@ async function loadShifts(){
         options.forEach(([value,label])=>{const button=document.createElement("button");button.type="button";button.className="ranking-decision";button.textContent=label;button.addEventListener("click",async()=>{button.disabled=true;try{await postJSON("/api/shifts/"+encodeURIComponent(item.id)+"/status",{status:value});await loadShifts()}catch(error){document.getElementById("shift-message").textContent=error.message;button.disabled=false}});actions.append(button)});
         row.append(actions);
       }
+      if(canManage){
+        const actions=document.createElement("div");actions.className="ranking-actions";
+        const deleteBtn=document.createElement("button");deleteBtn.type="button";deleteBtn.className="ranking-decision";deleteBtn.textContent="Delete shift";
+        deleteBtn.addEventListener("click",async()=>{
+          if(!window.confirm("Permanently delete this shift and all its attendance and activity records?"))return;
+          deleteBtn.disabled=true;
+          try{
+            const response=await fetch("/api/shifts/"+encodeURIComponent(item.id),{method:"DELETE",credentials:"same-origin",headers:{Accept:"application/json"}});
+            const data=await response.json();if(!response.ok)throw new Error(data.error||"Could not delete shift.");
+            document.getElementById("shift-message").textContent="Shift deleted.";
+            await loadShifts();
+          }catch(error){document.getElementById("shift-message").textContent=error.message;deleteBtn.disabled=false}
+        });
+        actions.append(deleteBtn);row.append(actions);
+      }
       const attendancePanel=document.createElement("div");attendancePanel.className="attendance-panel";
       const attendanceTitle=document.createElement("b");attendanceTitle.textContent="Shift attendance";
       const records=document.createElement("div");records.className="attendance-records";
