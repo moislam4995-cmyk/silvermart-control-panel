@@ -531,6 +531,64 @@ async function handle(request, env) {
   }
 
 
+  if (url.pathname === "/api/moderation" && request.method === "GET") {
+    const session = await unseal(cookie(request,COOKIE),env.SESSION_SECRET);
+    if (!session || session.expiresAt < Date.now()) return json({error:"Please sign in to view moderation records."},401);
+    try {
+      const role = await getGroupRole(session.userId);
+      if (!role || role.rank < 101) return json({error:"Only Junior Manager (rank 101+) and above can view moderation records."},403);
+      if (!env.DB) return json({error:"Moderation database is not connected. Run moderation-schema.sql in D1."},503);
+      const rows = await env.DB.prepare("SELECT * FROM moderation_cases ORDER BY created_at DESC LIMIT 300").all();
+      return json({cases:rows.results||[],canResolve:role.rank>=151});
+    } catch (error) { return json({error:error.message||"Could not load moderation records."},503); }
+  }
+  if (url.pathname === "/api/moderation" && request.method === "POST") {
+    if (!sameOrigin(request,url)) return json({error:"Invalid request origin."},403);
+    const session = await unseal(cookie(request,COOKIE),env.SESSION_SECRET);
+    if (!session || session.expiresAt < Date.now()) return json({error:"Please sign in."},401);
+    try {
+      const role = await getGroupRole(session.userId);
+      if (!role || role.rank < 101) return json({error:"Only Junior Manager (rank 101+) and above can create moderation records."},403);
+      if (!env.DB) return json({error:"Moderation database is not connected. Run moderation-schema.sql in D1."},503);
+      const body = await request.json();
+      const username=String(body.username||"").trim(), action=String(body.action||""), reason=String(body.reason||"").trim().slice(0,1000);
+      const evidence=String(body.evidenceUrl||"").trim().slice(0,500);
+      if (!/^[A-Za-z0-9_]{3,20}$/.test(username)) return json({error:"Enter a valid Roblox username."},400);
+      if (!["note","warning","suspension","termination"].includes(action)) return json({error:"Choose a valid moderation action."},400);
+      if (reason.length < 5) return json({error:"Enter a reason of at least 5 characters."},400);
+      if (evidence) { try { const parsed=new URL(evidence); if (!["http:","https:"].includes(parsed.protocol)) throw new Error(); } catch { return json({error:"Evidence must be a valid HTTPS or HTTP link."},400); } }
+      const target=await lookupUsername(username);
+      if (!target) return json({error:"That Roblox username could not be found."},404);
+      if (String(target.id)===String(session.userId)) return json({error:"You cannot create a moderation case against yourself."},400);
+      const targetRole=await getGroupRole(target.id);
+      if (!targetRole) return json({error:"The selected user is not a current Silvermart group member."},400);
+      const now=new Date().toISOString(),id=randomToken(18);
+      await env.DB.prepare("INSERT INTO moderation_cases (id,target_user_id,target_username,action,reason,evidence_url,status,created_by_user_id,created_by_username,created_by_role,created_at) VALUES (?,?,?,?,?,?, 'open',?,?,?,?)")
+        .bind(id,String(target.id),target.name,action,reason,evidence||null,session.userId,session.username,role.name,now).run();
+      return json({ok:true,id});
+    } catch (error) { return json({error:error.message||"Could not create moderation record."},503); }
+  }
+  const moderationResolveMatch=url.pathname.match(/^\\/api\\/moderation\\/([A-Za-z0-9_-]+)\\/resolve$/);
+  if (moderationResolveMatch && request.method === "POST") {
+    if (!sameOrigin(request,url)) return json({error:"Invalid request origin."},403);
+    const session=await unseal(cookie(request,COOKIE),env.SESSION_SECRET);
+    if (!session || session.expiresAt<Date.now()) return json({error:"Please sign in."},401);
+    try {
+      const role=await getGroupRole(session.userId);
+      if (!role || role.rank<151) return json({error:"Only Human Resources Officer (rank 151+) and above can resolve moderation cases."},403);
+      if (!env.DB) return json({error:"Moderation database is not connected."},503);
+      const body=await request.json(),note=String(body.note||"").trim().slice(0,500),id=moderationResolveMatch[1];
+      const existing=await env.DB.prepare("SELECT id,status FROM moderation_cases WHERE id=?").bind(id).first();
+      if (!existing) return json({error:"Moderation case not found."},404);
+      if (existing.status!=="open") return json({error:"This case has already been resolved."},409);
+      const now=new Date().toISOString();
+      const result=await env.DB.prepare("UPDATE moderation_cases SET status='resolved',resolution_note=?,resolved_by_user_id=?,resolved_by_username=?,resolved_by_role=?,resolved_at=? WHERE id=? AND status='open'")
+        .bind(note||null,session.userId,session.username,role.name,now,id).run();
+      if (!result.meta?.changes) return json({error:"This case was already resolved. Refresh the list."},409);
+      return json({ok:true});
+    } catch (error) { return json({error:error.message||"Could not resolve moderation case."},503); }
+  }
+
   if (url.pathname === "/api/logbook" && request.method === "GET") {
     const session = await unseal(cookie(request,COOKIE),env.SESSION_SECRET);
     if (!session || session.expiresAt < Date.now()) return json({error:"Please sign in to view the staff logbook."},401);
