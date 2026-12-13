@@ -186,41 +186,30 @@ async function loadShifts(){
 }
 
 async function loadQuotas(){
-  const box=document.getElementById("quota-records"),summary=document.getElementById("quota-summary"),form=document.getElementById("quota-settings-form");
-  const canManage=!!(currentUser&&currentUser.canHostSessions);
+  const box=document.getElementById("quota-records"),summary=document.getElementById("quota-summary");
   document.getElementById("quotas-access").hidden=!!currentUser;
-  form.querySelectorAll("input,button").forEach(el=>el.disabled=!canManage);
-  box.textContent="Loading weekly quota progress…";summary.textContent="";
+  box.textContent="Loading weekly in-game activity…";summary.textContent="";
   try{
     const response=await fetch("/api/quotas",{credentials:"same-origin",headers:{Accept:"application/json"}});
     const data=await response.json();if(!response.ok)throw new Error(data.error||"Could not load weekly quotas.");
-    document.getElementById("quota-target").value=data.target;
-    const query=document.getElementById("quota-search").value.trim().toLowerCase(),filter=document.getElementById("quota-filter").value,target=Number(data.target);
-    const records=(data.members||[]).map(member=>({...member,attended:Number(member.attended||0),met:Number(member.attended||0)>=target}));
+    const query=document.getElementById("quota-search").value.trim().toLowerCase(),filter=document.getElementById("quota-filter").value;
+    const target=20,records=(data.members||[]).map(member=>({...member,minutes:Number(member.seconds||0)/60,met:Number(member.seconds||0)>=1200}));
     const met=records.filter(item=>item.met).length;
-    summary.textContent=records.length+" staff members · "+met+" meeting quota · "+(records.length-met)+" below quota";
+    summary.textContent=records.length+" Managers and above · "+met+" meeting quota · "+(records.length-met)+" below quota";
     const filtered=records.filter(item=>(!query||(item.username+" "+item.roleName+" "+item.rank).toLowerCase().includes(query))&&(filter==="all"||(filter==="met"?item.met:!item.met)));
     box.replaceChildren();
-    if(!filtered.length){box.textContent="No staff members match this filter.";return}
+    if(!filtered.length){box.textContent="No managers match this filter.";return}
     filtered.forEach(item=>{
       const row=document.createElement("div");row.className="ranking-record";
       const details=document.createElement("div");details.className="ranking-record-details";
       const name=document.createElement("b");name.textContent=item.username+" · "+item.roleName;
-      const count=document.createElement("small");count.textContent=item.attended+" of "+target+" attended shifts this week · Rank "+item.rank;
+      const count=document.createElement("small");count.textContent=item.minutes.toFixed(1)+" of "+target+" minutes this week · Rank "+item.rank;
       const status=document.createElement("span");status.className="ranking-status "+(item.met?"completed":"scheduled");status.textContent=item.met?"QUOTA MET":"BELOW QUOTA";
       details.append(name,count,status);row.append(details);
       const profile=document.createElement("a");profile.href="https://www.roblox.com/users/"+encodeURIComponent(item.userId)+"/profile";profile.target="_blank";profile.rel="noopener";profile.className="ranking-decision";profile.textContent="Roblox profile";row.append(profile);box.append(row);
     });
-  }catch(error){box.textContent=error.message;document.getElementById("quota-message").textContent=error.message}
+  }catch(error){box.textContent=error.message}
 }
-document.getElementById("quota-settings-form").addEventListener("submit",async event=>{
-  event.preventDefault();const button=document.getElementById("quota-save"),message=document.getElementById("quota-message"),target=Number(document.getElementById("quota-target").value);
-  if(!Number.isInteger(target)||target<1||target>20){message.textContent="Enter a weekly target from 1 to 20.";return}
-  button.disabled=true;message.textContent="Saving weekly target…";
-  try{await postJSON("/api/quotas/settings",{target});message.textContent="Weekly target saved.";await loadQuotas()}
-  catch(error){message.textContent=error.message}
-  finally{button.disabled=!(currentUser&&currentUser.canHostSessions)}
-});
 document.getElementById("quota-search").addEventListener("input",loadQuotas);
 document.getElementById("quota-filter").addEventListener("change",loadQuotas);
 
