@@ -1,8 +1,9 @@
-CREATE TABLE IF NOT EXISTS staff_quota_settings (
-  id INTEGER PRIMARY KEY CHECK (id = 1),
-  target_shifts INTEGER NOT NULL DEFAULT 2,
-  updated_by_user_id TEXT,
-  updated_by_username TEXT,
-  updated_at TEXT NOT NULL
+CREATE TABLE IF NOT EXISTS staff_playtime (
+  event_id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  seconds INTEGER NOT NULL CHECK (seconds BETWEEN 1 AND 300),
+  place_id TEXT NOT NULL,
+  recorded_at TEXT NOT NULL
 );
-INSERT OR IGNORE INTO staff_quota_settings (id,target_shifts,updated_at) VALUES (1,2,datetime('now'));
+CREATE INDEX IF NOT EXISTS idx_staff_playtime_user_recorded
+ON staff_playtime(user_id, recorded_at);
