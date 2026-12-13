@@ -154,6 +154,14 @@
           <p class="member-footnote">Approved requests are recorded as ready for Roblox ranking. They do not change Roblox group ranks automatically.</p>
         </div>
       </section>
+      <section id="logbook-view" class="ranking-view" hidden>
+        <div class="panel ranking-panel">
+          <div class="panel-title"><div><h2>Management audit log</h2><p>Review recorded ranking decisions, training changes and staff shift activity.</p></div><button id="refresh-logbook" class="ranking-decision" type="button">Refresh</button></div>
+          <div class="session-filters"><label for="logbook-search">Search records</label><input id="logbook-search" type="search" placeholder="Search staff, event or details…"><label for="logbook-category">Category</label><select id="logbook-category"><option value="all">All categories</option><option value="Ranking">Ranking</option><option value="Training">Training</option><option value="Shifts">Shifts</option></select></div>
+          <div id="logbook-summary" class="member-count"></div><div id="logbook-records" class="ranking-records">Sign in to view management records.</div>
+        </div>
+        <p class="member-footnote">This logbook combines audit records already saved by the website. It does not include Roblox game events that have not been connected.</p>
+      </section>
       <div class="notice" id="setup-notice"><span>i</span><div><b>Secure Roblox account verification</b><p>Sign in by proving ownership of your Roblox account. No government ID or Roblox OAuth application is needed.</p></div></div>
       <div class="stats">
         <article class="stat"><small>GROUP MEMBERS</small><strong>—</strong><p>Connect Roblox to load live data</p></article>
