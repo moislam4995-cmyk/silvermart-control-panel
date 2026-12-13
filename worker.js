@@ -162,42 +162,41 @@ async function handle(request, env) {
 
 
   if (url.pathname === "/api/quotas" && request.method === "GET") {
-    const session = await unseal(cookie(request,COOKIE),env.SESSION_SECRET);
-    if (!session || session.expiresAt < Date.now()) return json({error:"Please sign in to view staff quotas."},401);
-    if (!env.DB) return json({error:"Shift database is not connected."},503);
-    try {
-      const setting=await env.DB.prepare("SELECT target_shifts FROM staff_quota_settings WHERE id=1").first();
-      const target=Number(setting?.target_shifts||2),since=new Date(Date.now()-7*24*60*60*1000).toISOString();
-      const counts=await env.DB.prepare("SELECT a.staff_user_id,COUNT(DISTINCT a.shift_id) AS attended FROM staff_shift_attendance a INNER JOIN staff_shifts s ON s.id=a.shift_id WHERE a.attendance='present' AND s.scheduled_at>=? GROUP BY a.staff_user_id").bind(since).all();
-      const countMap=new Map((counts.results||[]).map(item=>[String(item.staff_user_id),Number(item.attended||0)])),members=[];
-      let cursor="";
+    const session=await unseal(cookie(request,COOKIE),env.SESSION_SECRET);
+    if(!session||session.expiresAt<Date.now())return json({error:"Please sign in to view staff quotas."},401);
+    if(!env.DB)return json({error:"Playtime database is not connected. Run quotas-schema.sql in D1."},503);
+    try{
+      const since=new Date(Date.now()-7*24*60*60*1000).toISOString();
+      const totals=await env.DB.prepare("SELECT user_id,SUM(seconds) AS seconds FROM staff_playtime WHERE recorded_at>=? GROUP BY user_id").bind(since).all();
+      const secondsMap=new Map((totals.results||[]).map(row=>[String(row.user_id),Number(row.seconds||0)]));
+      const members=[];let cursor="";
       for(let page=0;page<10;page++){
         const endpoint=new URL("https://groups.roblox.com/v1/groups/"+GROUP_ID+"/users");endpoint.searchParams.set("limit","100");endpoint.searchParams.set("sortOrder","Asc");if(cursor)endpoint.searchParams.set("cursor",cursor);
         const response=await fetch(endpoint.toString(),{headers:{"Accept":"application/json"}});
         if(!response.ok)return json({error:"Roblox could not load Silvermart members for quota tracking."},502);
         const result=await response.json();
-        for(const item of result.data||[]){const rank=Number(item.role?.rank||0);if(rank>=3)members.push({userId:String(item.user?.userId||""),username:item.user?.username||"Unknown",roleName:item.role?.name||"Unknown",rank,attended:countMap.get(String(item.user?.userId||""))||0})}
+        for(const item of result.data||[]){const rank=Number(item.role?.rank||0);if(rank>=101){const userId=String(item.user?.userId||"");members.push({userId,username:item.user?.username||"Unknown",roleName:item.role?.name||"Unknown",rank,seconds:secondsMap.get(userId)||0})}}
         cursor=result.nextPageCursor||"";if(!cursor)break;
       }
-      return json({target,members});
-    }catch(error){return json({error:error.message||"Could not load staff quota records. Check the shift database schema."},503)}
+      return json({members,periodDays:7,targetSeconds:1200});
+    }catch(error){return json({error:error.message||"Could not load weekly playtime records."},503)}
   }
-  if (url.pathname === "/api/quotas/settings" && request.method === "POST") {
-    if(!sameOrigin(request,url))return json({error:"Invalid request origin."},403);
-    const session=await unseal(cookie(request,COOKIE),env.SESSION_SECRET);
-    if(!session||session.expiresAt<Date.now())return json({error:"Please sign in."},401);
+  if(url.pathname==="/api/game/playtime"&&request.method==="POST"){
+    if(!env.SILVERMART_GAME_API_KEY)return json({error:"Game reporting is not configured."},503);
+    const auth=request.headers.get("Authorization")||"";
+    if(auth!=="Bearer "+env.SILVERMART_GAME_API_KEY)return json({error:"Unauthorised game server."},401);
+    if(!env.DB)return json({error:"Playtime database is not connected."},503);
     try{
-      const role=await getGroupRole(session.userId);
-      if(!role||role.rank<101)return json({error:"Only Junior Manager (rank 101+) and above can change weekly quotas."},403);
-      if(!env.DB)return json({error:"Shift database is not connected."},503);
-      const body=await request.json(),target=Number(body.target);
-      if(!Number.isInteger(target)||target<1||target>20)return json({error:"Weekly target must be a whole number from 1 to 20."},400);
-      await env.DB.prepare("INSERT INTO staff_quota_settings (id,target_shifts,updated_by_user_id,updated_by_username,updated_at) VALUES (1,?,?,?,?) ON CONFLICT(id) DO UPDATE SET target_shifts=excluded.target_shifts,updated_by_user_id=excluded.updated_by_user_id,updated_by_username=excluded.updated_by_username,updated_at=excluded.updated_at").bind(target,session.userId,session.username,new Date().toISOString()).run();
-      return json({ok:true,target});
-    }catch(error){return json({error:error.message||"Could not save weekly quota target."},503)}
+      const body=await request.json(),userId=String(body.userId||""),eventId=String(body.eventId||""),seconds=Number(body.seconds),placeId=String(body.placeId||"");
+      if(!/^\\d{1,20}$/.test(userId)||!/^[-A-Za-z0-9_:]{8,100}$/.test(eventId)||!Number.isInteger(seconds)||seconds<1||seconds>300||placeId!=="129013654859046")return json({error:"Invalid playtime event."},400);
+      const role=await getGroupRole(userId);
+      if(!role||role.rank<101)return json({ok:true,ignored:true});
+      await env.DB.prepare("INSERT OR IGNORE INTO staff_playtime (event_id,user_id,seconds,place_id,recorded_at) VALUES (?,?,?,?,?)").bind(eventId,userId,seconds,placeId,new Date().toISOString()).run();
+      return json({ok:true});
+    }catch(error){return json({error:error.message||"Could not record game playtime."},503)}
   }
 
-  if (url.pathname === "/api/qualifications" && request.method === "GET") {
+    if (url.pathname === "/api/qualifications" && request.method === "GET") {
     const session = await unseal(cookie(request,COOKIE),env.SESSION_SECRET);
     if (!session || session.expiresAt < Date.now()) return json({error:"Please sign in to view training qualifications."},401);
     if (!env.DB) return json({error:"Training database is not connected."},503);
