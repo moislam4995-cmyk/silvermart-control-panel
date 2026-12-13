@@ -14,6 +14,7 @@ function show(page){
   let box=document.getElementById("placeholder");if(box)box.remove();
   document.getElementById("ranking-view").hidden=page!=="ranking";
   document.getElementById("sessions-view").hidden=page!=="sessions";
+  document.getElementById("shifts-view").hidden=page!=="shifts";
   document.getElementById("qualifications-view").hidden=page!=="qualifications";
   if(page==="overview"){
     ids.forEach(s=>document.querySelector(s).hidden=false);
@@ -26,6 +27,7 @@ function show(page){
     if(page==="members"&&!membersLoaded)loadMembers(true);
     else if(page==="ranking")loadRankingWorkspace();
     else if(page==="sessions")loadSessions();
+    else if(page==="shifts")loadShifts();
     else if(page==="qualifications")loadQualifications();
     else{
       box=document.createElement("div");box.id="placeholder";box.className="placeholder";
@@ -94,6 +96,78 @@ async function loadAttendance(sessionId, target){
     });
   }catch(error){target.textContent=error.message}
 }
+async function loadShiftAttendance(shiftId,target){
+  target.textContent="Loading attendance…";
+  try{
+    const response=await fetch("/api/shifts/"+encodeURIComponent(shiftId)+"/attendance",{credentials:"same-origin",headers:{Accept:"application/json"}});
+    const data=await response.json();if(!response.ok)throw new Error(data.error||"Could not load shift attendance.");
+    target.replaceChildren();
+    if(!data.attendance.length){target.textContent="No staff attendance recorded yet.";return}
+    data.attendance.forEach(item=>{const line=document.createElement("div");line.className="ranking-audit-row";const name=document.createElement("b");name.textContent=item.staff_username+" · "+item.attendance.toUpperCase();const meta=document.createElement("small");meta.textContent="Recorded by "+item.recorded_by_username+" · "+new Date(item.updated_at).toLocaleString();line.append(name,meta);target.append(line)});
+  }catch(error){target.textContent=error.message}
+}
+async function loadShiftActivity(shiftId,target){
+  target.textContent="Loading activity…";
+  try{
+    const response=await fetch("/api/shifts/"+encodeURIComponent(shiftId)+"/activity",{credentials:"same-origin",headers:{Accept:"application/json"}});
+    const data=await response.json();if(!response.ok)throw new Error(data.error||"Could not load shift activity.");
+    target.replaceChildren();
+    if(!data.activity.length){target.textContent="No shift activity yet.";return}
+    data.activity.forEach(item=>{const line=document.createElement("div");line.className="ranking-audit-row";const name=document.createElement("b");name.textContent=item.event.replaceAll("_"," ").toUpperCase();const meta=document.createElement("small");meta.textContent=item.details+" · "+item.actor_username+" ("+item.actor_role+") · "+new Date(item.created_at).toLocaleString();line.append(name,meta);target.append(line)});
+  }catch(error){target.textContent=error.message}
+}
+let shiftStatusFilter="all",shiftSearchTerm="";
+async function loadShifts(){
+  const box=document.getElementById("shifts-list"),form=document.getElementById("shift-form"),access=document.getElementById("shifts-access-denied");
+  const canManage=!!(currentUser&&currentUser.canHostSessions);
+  access.hidden=!!currentUser;
+  form.querySelectorAll("input,textarea,button").forEach(el=>el.disabled=!canManage);
+  if(currentUser&&document.getElementById("shift-host").value==="")document.getElementById("shift-host").value=currentUser.username||"";
+  box.textContent="Loading staff shifts…";
+  try{
+    const response=await fetch("/api/shifts",{credentials:"same-origin",headers:{Accept:"application/json"}});
+    const data=await response.json();if(!response.ok)throw new Error(data.error||"Could not load staff shifts.");
+    box.replaceChildren();
+    if(!data.shifts.length){box.textContent="No staff shifts have been scheduled yet.";return}
+    const shifts=data.shifts.filter(item=>(shiftStatusFilter==="all"||item.status===shiftStatusFilter)&&[item.title,item.host_username,item.cohost_username,item.notes].join(" ").toLowerCase().includes(shiftSearchTerm));
+    if(!shifts.length){box.textContent="No shifts match these filters.";return}
+    shifts.forEach(item=>{
+      const row=document.createElement("div");row.className="ranking-record";
+      const details=document.createElement("div");details.className="ranking-record-details";
+      const title=document.createElement("b");title.textContent=item.title;
+      const when=document.createElement("small");when.textContent=new Date(item.scheduled_at).toLocaleString()+" · Host: "+item.host_username+(item.cohost_username?" · Co-host: "+item.cohost_username:"");
+      const status=document.createElement("span");status.className="ranking-status "+item.status;status.textContent=item.status.toUpperCase();
+      details.append(title,when,status);
+      if(item.started_at){const started=document.createElement("small");started.textContent="Started: "+new Date(item.started_at).toLocaleString();details.append(started)}
+      if(item.ended_at){const ended=document.createElement("small");ended.textContent="Ended: "+new Date(item.ended_at).toLocaleString();details.append(ended)}
+      if(item.notes){const notes=document.createElement("small");notes.textContent=item.notes;details.append(notes)}
+      row.append(details);
+      if(canManage&&["scheduled","active"].includes(item.status)){
+        const actions=document.createElement("div");actions.className="ranking-actions";
+        const options=item.status==="scheduled"?[["active","Start shift"]]:[["completed","End shift"],["cancelled","Cancel shift"]];
+        options.forEach(([value,label])=>{const button=document.createElement("button");button.type="button";button.className="ranking-decision";button.textContent=label;button.addEventListener("click",async()=>{button.disabled=true;try{await postJSON("/api/shifts/"+encodeURIComponent(item.id)+"/status",{status:value});await loadShifts()}catch(error){document.getElementById("shift-message").textContent=error.message;button.disabled=false}});actions.append(button)});
+        row.append(actions);
+      }
+      const attendancePanel=document.createElement("div");attendancePanel.className="attendance-panel";
+      const attendanceTitle=document.createElement("b");attendanceTitle.textContent="Shift attendance";
+      const records=document.createElement("div");records.className="attendance-records";
+      attendancePanel.append(attendanceTitle);
+      if(canManage){
+        const attendanceForm=document.createElement("form");attendanceForm.className="attendance-form";
+        const username=document.createElement("input");username.placeholder="Staff Roblox username";username.minLength=3;username.maxLength=20;username.required=true;username.setAttribute("aria-label","Staff Roblox username");
+        const choice=document.createElement("select");choice.innerHTML='<option value="present">Present</option><option value="absent">Absent</option>';
+        const save=document.createElement("button");save.type="submit";save.className="ranking-decision";save.textContent="Save attendance";
+        attendanceForm.append(username,choice,save);
+        attendanceForm.addEventListener("submit",async event=>{event.preventDefault();save.disabled=true;try{await postJSON("/api/shifts/"+encodeURIComponent(item.id)+"/attendance",{username:username.value.trim(),attendance:choice.value});username.value="";await loadShiftAttendance(item.id,records);await loadShiftActivity(item.id,activityRecords)}catch(error){document.getElementById("shift-message").textContent=error.message}finally{save.disabled=false}});
+        attendancePanel.append(attendanceForm);
+      }
+      attendancePanel.append(records);row.append(attendancePanel);
+      const activityPanel=document.createElement("div");activityPanel.className="attendance-panel";const activityTitle=document.createElement("b");activityTitle.textContent="Shift activity log";const activityRecords=document.createElement("div");activityRecords.className="attendance-records";activityPanel.append(activityTitle,activityRecords);row.append(activityPanel);
+      box.append(row);loadShiftAttendance(item.id,records);loadShiftActivity(item.id,activityRecords);
+    });
+  }catch(error){box.textContent=error.message}
+}
+
 async function loadQualifications(){
   const box=document.getElementById("qualification-records"), summary=document.getElementById("qualification-summary");
   box.textContent="Loading trainee records…";summary.textContent="";
@@ -201,6 +275,24 @@ async function loadSessions(){
     });
   }catch(error){box.textContent=error.message}
 }
+document.getElementById("shift-form").addEventListener("submit",async event=>{
+  event.preventDefault();
+  const message=document.getElementById("shift-message"),button=document.getElementById("shift-submit");
+  const startValue=document.getElementById("shift-start").value;
+  if(!startValue){message.textContent="Choose a date and time.";return}
+  const scheduledAt=new Date(startValue).toISOString();
+  if(Date.parse(scheduledAt)<Date.now()-60000){message.textContent="Choose a future date and time.";return}
+  button.disabled=true;message.textContent="Scheduling shift…";
+  try{
+    await postJSON("/api/shifts",{title:document.getElementById("shift-title").value.trim(),scheduledAt,hostUsername:document.getElementById("shift-host").value.trim(),cohostUsername:document.getElementById("shift-cohost").value.trim(),notes:document.getElementById("shift-notes").value.trim()});
+    event.target.reset();if(currentUser)document.getElementById("shift-host").value=currentUser.username||"";message.textContent="Staff shift scheduled.";await loadShifts();
+  }catch(error){message.textContent=error.message}
+  finally{button.disabled=false}
+});
+document.getElementById("refresh-shifts").addEventListener("click",loadShifts);
+document.getElementById("shift-status-filter").addEventListener("change",event=>{shiftStatusFilter=event.target.value;loadShifts()});
+document.getElementById("shift-search").addEventListener("input",event=>{shiftSearchTerm=event.target.value.trim().toLowerCase();loadShifts()});
+
 document.getElementById("session-form").addEventListener("submit",async e=>{
   e.preventDefault();
   const message=document.getElementById("session-message"),button=document.getElementById("session-submit");
@@ -310,7 +402,7 @@ document.getElementById("confirm-verification").addEventListener("click",async()
 async function loadAccount(){
   const login=document.getElementById("login-link"), signed=document.getElementById("signed-in"), avatar=document.getElementById("avatar"), logout=document.getElementById("logout"), notice=document.getElementById("setup-notice");
   try{const response=await fetch("/api/me",{credentials:"same-origin",headers:{Accept:"application/json"}});const data=await response.json();
-    if(data.authenticated&&data.user){currentUser=data.user;if(location.hash==="#ranking")loadRankingWorkspace();if(location.hash==="#sessions")loadSessions();login.hidden=true;signed.hidden=false;logout.hidden=false;signed.textContent=data.user.displayName+" · "+data.user.roleName;avatar.textContent=(data.user.displayName||"SM").slice(0,2).toUpperCase();if(notice){notice.querySelector("b").textContent="Signed in successfully";notice.querySelector("p").textContent="Welcome, "+data.user.displayName+". Your Silvermart role is "+data.user.roleName+" (rank "+data.user.rank+")."}}
+    if(data.authenticated&&data.user){currentUser=data.user;if(location.hash==="#ranking")loadRankingWorkspace();if(location.hash==="#sessions")loadSessions();if(location.hash==="#shifts")loadShifts();login.hidden=true;signed.hidden=false;logout.hidden=false;signed.textContent=data.user.displayName+" · "+data.user.roleName;avatar.textContent=(data.user.displayName||"SM").slice(0,2).toUpperCase();if(notice){notice.querySelector("b").textContent="Signed in successfully";notice.querySelector("p").textContent="Welcome, "+data.user.displayName+". Your Silvermart role is "+data.user.roleName+" (rank "+data.user.rank+")."}}
   }catch(error){console.warn("Account status unavailable",error)}
 }
 document.getElementById("logout").addEventListener("click",async()=>{await fetch("/auth/logout",{method:"POST",credentials:"same-origin"});location.reload()});
