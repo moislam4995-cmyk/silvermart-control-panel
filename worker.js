@@ -568,7 +568,7 @@ async function handle(request, env) {
       return json({ok:true,id});
     } catch (error) { return json({error:error.message||"Could not create moderation record."},503); }
   }
-  const moderationResolveMatch=url.pathname.match(/^\\/api\\/moderation\\/([A-Za-z0-9_-]+)\\/resolve$/);
+  const moderationResolveMatch=url.pathname.match(/^\/api\/moderation\/([A-Za-z0-9_-]+)\/resolve$/);
   if (moderationResolveMatch && request.method === "POST") {
     if (!sameOrigin(request,url)) return json({error:"Invalid request origin."},403);
     const session=await unseal(cookie(request,COOKIE),env.SESSION_SECRET);
