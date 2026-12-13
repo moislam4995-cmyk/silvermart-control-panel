@@ -26,6 +26,7 @@
     </nav>
     <p class="nav-caption management">MANAGEMENT</p>
     <nav>
+      <a class="nav-link" href="#quotas" data-page="quotas">▥ <span>Quotas</span></a>
       <a class="nav-link" href="#reports" data-page="reports">▧ <span>Reports</span></a>
       <a class="nav-link" href="#integrations" data-page="integrations">⌘ <span>Integrations</span></a>
       <a class="nav-link" href="#settings" data-page="settings">⚙ <span>Settings</span></a>
@@ -102,6 +103,22 @@
           <div id="shifts-list" class="ranking-records">Loading shifts…</div>
         </div>
         <p class="member-footnote">Shift records and attendance are stored in the Silvermart website database. This does not automatically launch or join Roblox servers.</p>
+      </section>
+      <section id="quotas-view" class="ranking-view" hidden>
+        <div id="quotas-access" class="ranking-notice" hidden><b>Weekly quotas</b><p>Sign in with a Silvermart account to view staff quota progress.</p></div>
+        <div class="panel ranking-panel">
+          <div class="panel-title"><div><h2>Weekly shift quota</h2><p>Staff are credited for each shift marked Present during the last seven days.</p></div><small>ROLLING 7 DAYS</small></div>
+          <form id="quota-settings-form" class="attendance-form">
+            <label for="quota-target">Required attended shifts per week</label>
+            <input id="quota-target" type="number" min="1" max="20" value="2" required>
+            <button id="quota-save" class="primary" type="submit">Save weekly target</button>
+            <span id="quota-message" class="ranking-message" role="status"></span>
+          </form>
+          <div id="quota-summary" class="member-count"></div>
+          <div class="session-filters"><label for="quota-search">Search staff</label><input id="quota-search" type="search" placeholder="Roblox username or rank…"><label for="quota-filter">Progress</label><select id="quota-filter"><option value="all">Everyone</option><option value="met">Meeting quota</option><option value="below">Below quota</option></select></div>
+          <div id="quota-records" class="ranking-records">Loading weekly quotas…</div>
+        </div>
+        <p class="member-footnote">Quota progress is calculated from staff shift attendance records. Staff with no recorded attendance are shown as 0. This does not automatically issue warnings or disciplinary actions.</p>
       </section>
       <section id="qualifications-view" class="ranking-view" hidden>
         <div class="panel ranking-panel">
