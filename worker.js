@@ -670,9 +670,14 @@ async function handle(request, env) {
   if (url.pathname === "/api/me" && request.method === "GET") {
     const session = await unseal(cookie(request,COOKIE),env.SESSION_SECRET);
     if (!session || session.expiresAt < Date.now()) return json({authenticated:false});
+    const policy=await getPermissionRanks(env);
     return json({authenticated:true,user:{
       userId:session.userId,username:session.username,displayName:session.displayName,
-      profile:session.profile,roleName:session.roleName,rank:session.rank,isStaff:session.rank >= 3,canRank:session.rank >= 51,canApproveRank:session.rank > 150,canHostSessions:session.rank >= 101,canDeleteSessions:session.rank >= 240
+      profile:session.profile,roleName:session.roleName,rank:session.rank,isStaff:session.rank >= 3,
+      canRank:session.rank>=policy.ranking_request,canApproveRank:session.rank>=policy.ranking_decide,
+      canViewModeration:session.rank>=policy.moderation_view,canCreateModeration:session.rank>=policy.moderation_create,
+      canHostSessions:session.rank>=policy.sessions_manage,canDeleteSessions:session.rank>=policy.sessions_delete,
+      canManageShifts:session.rank>=policy.shifts_manage,canViewSettings:session.rank>=250,canManagePermissions:session.rank>=254
     }});
   }
 
