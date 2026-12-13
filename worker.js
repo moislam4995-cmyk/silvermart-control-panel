@@ -161,6 +161,42 @@ async function handle(request, env) {
 
 
 
+  if (url.pathname === "/api/quotas" && request.method === "GET") {
+    const session = await unseal(cookie(request,COOKIE),env.SESSION_SECRET);
+    if (!session || session.expiresAt < Date.now()) return json({error:"Please sign in to view staff quotas."},401);
+    if (!env.DB) return json({error:"Shift database is not connected."},503);
+    try {
+      const setting=await env.DB.prepare("SELECT target_shifts FROM staff_quota_settings WHERE id=1").first();
+      const target=Number(setting?.target_shifts||2),since=new Date(Date.now()-7*24*60*60*1000).toISOString();
+      const counts=await env.DB.prepare("SELECT a.staff_user_id,COUNT(DISTINCT a.shift_id) AS attended FROM staff_shift_attendance a INNER JOIN staff_shifts s ON s.id=a.shift_id WHERE a.attendance='present' AND s.scheduled_at>=? GROUP BY a.staff_user_id").bind(since).all();
+      const countMap=new Map((counts.results||[]).map(item=>[String(item.staff_user_id),Number(item.attended||0)])),members=[];
+      let cursor="";
+      for(let page=0;page<10;page++){
+        const endpoint=new URL("https://groups.roblox.com/v1/groups/"+GROUP_ID+"/users");endpoint.searchParams.set("limit","100");endpoint.searchParams.set("sortOrder","Asc");if(cursor)endpoint.searchParams.set("cursor",cursor);
+        const response=await fetch(endpoint.toString(),{headers:{"Accept":"application/json"}});
+        if(!response.ok)return json({error:"Roblox could not load Silvermart members for quota tracking."},502);
+        const result=await response.json();
+        for(const item of result.data||[]){const rank=Number(item.role?.rank||0);if(rank>=3)members.push({userId:String(item.user?.userId||""),username:item.user?.username||"Unknown",roleName:item.role?.name||"Unknown",rank,attended:countMap.get(String(item.user?.userId||""))||0})}
+        cursor=result.nextPageCursor||"";if(!cursor)break;
+      }
+      return json({target,members});
+    }catch(error){return json({error:error.message||"Could not load staff quota records. Check the shift database schema."},503)}
+  }
+  if (url.pathname === "/api/quotas/settings" && request.method === "POST") {
+    if(!sameOrigin(request,url))return json({error:"Invalid request origin."},403);
+    const session=await unseal(cookie(request,COOKIE),env.SESSION_SECRET);
+    if(!session||session.expiresAt<Date.now())return json({error:"Please sign in."},401);
+    try{
+      const role=await getGroupRole(session.userId);
+      if(!role||role.rank<101)return json({error:"Only Junior Manager (rank 101+) and above can change weekly quotas."},403);
+      if(!env.DB)return json({error:"Shift database is not connected."},503);
+      const body=await request.json(),target=Number(body.target);
+      if(!Number.isInteger(target)||target<1||target>20)return json({error:"Weekly target must be a whole number from 1 to 20."},400);
+      await env.DB.prepare("INSERT INTO staff_quota_settings (id,target_shifts,updated_by_user_id,updated_by_username,updated_at) VALUES (1,?,?,?,?) ON CONFLICT(id) DO UPDATE SET target_shifts=excluded.target_shifts,updated_by_user_id=excluded.updated_by_user_id,updated_by_username=excluded.updated_by_username,updated_at=excluded.updated_at").bind(target,session.userId,session.username,new Date().toISOString()).run();
+      return json({ok:true,target});
+    }catch(error){return json({error:error.message||"Could not save weekly quota target."},503)}
+  }
+
   if (url.pathname === "/api/qualifications" && request.method === "GET") {
     const session = await unseal(cookie(request,COOKIE),env.SESSION_SECRET);
     if (!session || session.expiresAt < Date.now()) return json({error:"Please sign in to view training qualifications."},401);
