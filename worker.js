@@ -536,7 +536,7 @@ async function handle(request, env) {
     if (!session || session.expiresAt < Date.now()) return json({error:"Please sign in to view moderation records."},401);
     try {
       const role = await getGroupRole(session.userId);
-      if (!role || role.rank < 101) return json({error:"Only Junior Manager (rank 101+) and above can view moderation records."},403);
+      if (!role || role.rank < 51) return json({error:"Only Junior Supervisor (rank 51+) and above can view moderation records."},403);
       if (!env.DB) return json({error:"Moderation database is not connected. Run moderation-schema.sql in D1."},503);
       const rows = await env.DB.prepare("SELECT * FROM moderation_cases ORDER BY created_at DESC LIMIT 300").all();
       return json({cases:rows.results||[],canResolve:role.rank>=151});
@@ -548,7 +548,7 @@ async function handle(request, env) {
     if (!session || session.expiresAt < Date.now()) return json({error:"Please sign in."},401);
     try {
       const role = await getGroupRole(session.userId);
-      if (!role || role.rank < 101) return json({error:"Only Junior Manager (rank 101+) and above can create moderation records."},403);
+      if (!role || role.rank < 51) return json({error:"Only Junior Supervisor (rank 51+) and above can create moderation records."},403);
       if (!env.DB) return json({error:"Moderation database is not connected. Run moderation-schema.sql in D1."},503);
       const body = await request.json();
       const username=String(body.username||"").trim(), action=String(body.action||""), reason=String(body.reason||"").trim().slice(0,1000);
