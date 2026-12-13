@@ -530,6 +530,26 @@ async function handle(request, env) {
     } catch (error) { return json({error:error.message||"Could not record the decision."},503); }
   }
 
+
+  if (url.pathname === "/api/logbook" && request.method === "GET") {
+    const session = await unseal(cookie(request,COOKIE),env.SESSION_SECRET);
+    if (!session || session.expiresAt < Date.now()) return json({error:"Please sign in to view the staff logbook."},401);
+    if (!env.DB) return json({error:"Logbook database is not connected."},503);
+    try {
+      const [ranking,sessions,shifts] = await Promise.all([
+        env.DB.prepare("SELECT event,details,actor_username,created_at FROM ranking_audit ORDER BY created_at DESC LIMIT 100").all(),
+        env.DB.prepare("SELECT event,details,actor_username,actor_role,created_at FROM training_session_activity ORDER BY created_at DESC LIMIT 100").all(),
+        env.DB.prepare("SELECT event,details,actor_username,actor_role,created_at FROM staff_shift_activity ORDER BY created_at DESC LIMIT 100").all()
+      ]);
+      const entries = [
+        ...(ranking.results||[]).map(x=>({...x,category:"Ranking",actor_role:x.actor_role||"Management"})),
+        ...(sessions.results||[]).map(x=>({...x,category:"Training"})),
+        ...(shifts.results||[]).map(x=>({...x,category:"Shifts"}))
+      ].sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at))).slice(0,200);
+      return json({entries});
+    } catch (error) { return json({error:error.message||"Could not load the management logbook."},503); }
+  }
+
   if (url.pathname === "/api/me" && request.method === "GET") {
     const session = await unseal(cookie(request,COOKIE),env.SESSION_SECRET);
     if (!session || session.expiresAt < Date.now()) return json({authenticated:false});
