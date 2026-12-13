@@ -70,6 +70,29 @@ async function lookupUsername(username) {
 function sameOrigin(request, url) {
   return request.headers.get("Origin") === url.origin;
 }
+
+async function sendModerationDiscordLog(env, title, fields, color=0x5865F2) {
+  const webhook = env.MODERATION_DISCORD_WEBHOOK_URL;
+  if (!webhook) return false;
+  try {
+    const parsed = new URL(webhook);
+    if (parsed.protocol !== "https:" || !["discord.com","discordapp.com"].includes(parsed.hostname) || !parsed.pathname.startsWith("/api/webhooks/")) return false;
+    const response = await fetch(webhook, {
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({
+        username:"Silvermart Moderation Logs",
+        allowed_mentions:{parse:[]},
+        embeds:[{title, color, fields:fields.map(field=>({name:String(field.name).slice(0,256),value:String(field.value||"—").slice(0,1024),inline:!!field.inline})),timestamp:new Date().toISOString(),footer:{text:"Silvermart Control Panel · Internal moderation record"}}]
+      })
+    });
+    return response.ok;
+  } catch (error) {
+    console.error("Moderation Discord webhook delivery failed:", error);
+    return false;
+  }
+}
+
 async function handle(request, env) {
   const url = new URL(request.url);
   if (!url.pathname.startsWith("/api/") && !url.pathname.startsWith("/auth/")) return env.ASSETS.fetch(request);
@@ -565,6 +588,14 @@ async function handle(request, env) {
       const now=new Date().toISOString(),id=randomToken(18);
       await env.DB.prepare("INSERT INTO moderation_cases (id,target_user_id,target_username,action,reason,evidence_url,status,created_by_user_id,created_by_username,created_by_role,created_at) VALUES (?,?,?,?,?,?, 'open',?,?,?,?)")
         .bind(id,String(target.id),target.name,action,reason,evidence||null,session.userId,session.username,role.name,now).run();
+      await sendModerationDiscordLog(env,"New moderation case",[
+        {name:"Case ID",value:id,inline:false},
+        {name:"Staff member",value:target.name+" (ID "+target.id+")",inline:true},
+        {name:"Action",value:action.toUpperCase(),inline:true},
+        {name:"Reason",value:reason},
+        {name:"Evidence",value:evidence||"Not provided"},
+        {name:"Recorded by",value:session.username+" · "+role.name+" (rank "+role.rank+")"}
+      ],action==="termination"?0xED4245:action==="suspension"?0xE67E22:action==="warning"?0xF1C40F:0x5865F2);
       return json({ok:true,id});
     } catch (error) { return json({error:error.message||"Could not create moderation record."},503); }
   }
@@ -578,13 +609,21 @@ async function handle(request, env) {
       if (!role || role.rank<151) return json({error:"Only Human Resources Officer (rank 151+) and above can resolve moderation cases."},403);
       if (!env.DB) return json({error:"Moderation database is not connected."},503);
       const body=await request.json(),note=String(body.note||"").trim().slice(0,500),id=moderationResolveMatch[1];
-      const existing=await env.DB.prepare("SELECT id,status FROM moderation_cases WHERE id=?").bind(id).first();
+      const existing=await env.DB.prepare("SELECT id,status,target_username,action,reason,evidence_url FROM moderation_cases WHERE id=?").bind(id).first();
       if (!existing) return json({error:"Moderation case not found."},404);
       if (existing.status!=="open") return json({error:"This case has already been resolved."},409);
       const now=new Date().toISOString();
       const result=await env.DB.prepare("UPDATE moderation_cases SET status='resolved',resolution_note=?,resolved_by_user_id=?,resolved_by_username=?,resolved_by_role=?,resolved_at=? WHERE id=? AND status='open'")
         .bind(note||null,session.userId,session.username,role.name,now,id).run();
       if (!result.meta?.changes) return json({error:"This case was already resolved. Refresh the list."},409);
+      await sendModerationDiscordLog(env,"Moderation case resolved",[
+        {name:"Case ID",value:id},
+        {name:"Staff member",value:existing.target_username,inline:true},
+        {name:"Action",value:String(existing.action||"").toUpperCase(),inline:true},
+        {name:"Original reason",value:existing.reason||"—"},
+        {name:"Resolution note",value:note||"No resolution note provided"},
+        {name:"Resolved by",value:session.username+" · "+role.name+" (rank "+role.rank+")"}
+      ],0x57F287);
       return json({ok:true});
     } catch (error) { return json({error:error.message||"Could not resolve moderation case."},503); }
   }
