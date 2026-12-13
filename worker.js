@@ -171,6 +171,117 @@ async function handle(request, env) {
     } catch { return json({error:"Training records are not set up. Check that the sessions and attendance tables have been created."},503); }
   }
 
+  if (url.pathname === "/api/shifts" && request.method === "GET") {
+    const session = await unseal(cookie(request,COOKIE),env.SESSION_SECRET);
+    if (!session || session.expiresAt < Date.now()) return json({error:"Please sign in to view staff shifts."},401);
+    if (!env.DB) return json({error:"Shift database is not connected. Run shifts-schema.sql in D1."},503);
+    try {
+      const rows = await env.DB.prepare("SELECT * FROM staff_shifts ORDER BY scheduled_at DESC LIMIT 200").all();
+      return json({shifts:rows.results||[]});
+    } catch { return json({error:"Shift tables are not set up. Run shifts-schema.sql in your D1 database."},503); }
+  }
+  if (url.pathname === "/api/shifts" && request.method === "POST") {
+    if (!sameOrigin(request,url)) return json({error:"Invalid request origin."},403);
+    const session = await unseal(cookie(request,COOKIE),env.SESSION_SECRET);
+    if (!session || session.expiresAt < Date.now()) return json({error:"Please sign in."},401);
+    try {
+      const role = await getGroupRole(session.userId);
+      if (!role || role.rank < 101) return json({error:"Only Junior Manager (rank 101+) and above can schedule staff shifts."},403);
+      if (!env.DB) return json({error:"Shift database is not connected. Run shifts-schema.sql in D1."},503);
+      const body = await request.json();
+      const title=String(body.title||"").trim().slice(0,70), scheduledAt=String(body.scheduledAt||"");
+      const hostUsername=String(body.hostUsername||session.username).trim(), cohostUsername=String(body.cohostUsername||"").trim();
+      const notes=String(body.notes||"").trim().slice(0,500), date=new Date(scheduledAt);
+      if(!title) return json({error:"Enter a shift name."},400);
+      if(!scheduledAt||!Number.isFinite(date.getTime())||date.getTime()<Date.now()-60000) return json({error:"Choose a valid future date and time."},400);
+      if(!/^[A-Za-z0-9_]{3,20}$/.test(hostUsername)|| (cohostUsername&&!/^[A-Za-z0-9_]{3,20}$/.test(cohostUsername))) return json({error:"Enter valid Roblox usernames for the host and co-host."},400);
+      const host=await lookupUsername(hostUsername);
+      if(!host) return json({error:"The host Roblox username could not be found."},404);
+      const hostRole=await getGroupRole(host.id);
+      if(!hostRole||hostRole.rank<3) return json({error:"The selected host must be a Silvermart member."},400);
+      let cohost=null;
+      if(cohostUsername){
+        cohost=await lookupUsername(cohostUsername);
+        if(!cohost) return json({error:"The co-host Roblox username could not be found."},404);
+        const cohostRole=await getGroupRole(cohost.id);
+        if(!cohostRole||cohostRole.rank<3) return json({error:"The selected co-host must be a Silvermart member."},400);
+        if(String(cohost.id)===String(host.id)) return json({error:"Host and co-host must be different people."},400);
+      }
+      const id=randomToken(18),now=new Date().toISOString();
+      await env.DB.prepare("INSERT INTO staff_shifts (id,title,scheduled_at,host_user_id,host_username,cohost_user_id,cohost_username,status,notes,created_by_user_id,created_by_username,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)")
+        .bind(id,title,date.toISOString(),String(host.id),host.name,cohost?String(cohost.id):null,cohost?cohost.name:null,"scheduled",notes,session.userId,session.username,now).run();
+      await env.DB.prepare("INSERT INTO staff_shift_activity (id,shift_id,event,details,actor_user_id,actor_username,actor_role,created_at) VALUES (?,?,?,?,?,?,?,?)")
+        .bind(randomToken(18),id,"shift_created","Scheduled shift; host: "+host.name+(cohost?"; co-host: "+cohost.name:"")+".",session.userId,session.username,role.name,now).run();
+      return json({ok:true,id});
+    } catch(error){return json({error:error.message||"Could not schedule the shift."},503);}
+  }
+  const shiftActivityMatch=url.pathname.match(/^\/api\/shifts\/([A-Za-z0-9_-]+)\/activity$/);
+  if(shiftActivityMatch&&request.method==="GET"){
+    const session=await unseal(cookie(request,COOKIE),env.SESSION_SECRET);
+    if(!session||session.expiresAt<Date.now())return json({error:"Please sign in."},401);
+    if(!env.DB)return json({error:"Shift database is not connected."},503);
+    try{
+      const rows=await env.DB.prepare("SELECT event,details,actor_username,actor_role,created_at FROM staff_shift_activity WHERE shift_id=? ORDER BY created_at DESC LIMIT 50").bind(shiftActivityMatch[1]).all();
+      return json({activity:rows.results||[]});
+    }catch{return json({error:"Shift activity table is not set up. Run shifts-schema.sql."},503);}
+  }
+  const shiftAttendanceMatch=url.pathname.match(/^\/api\/shifts\/([A-Za-z0-9_-]+)\/attendance$/);
+  if(shiftAttendanceMatch&&request.method==="GET"){
+    const session=await unseal(cookie(request,COOKIE),env.SESSION_SECRET);
+    if(!session||session.expiresAt<Date.now())return json({error:"Please sign in."},401);
+    if(!env.DB)return json({error:"Shift database is not connected."},503);
+    try{
+      const rows=await env.DB.prepare("SELECT * FROM staff_shift_attendance WHERE shift_id=? ORDER BY updated_at DESC").bind(shiftAttendanceMatch[1]).all();
+      return json({attendance:rows.results||[]});
+    }catch{return json({error:"Shift attendance table is not set up. Run shifts-schema.sql."},503);}
+  }
+  if(shiftAttendanceMatch&&request.method==="POST"){
+    if(!sameOrigin(request,url))return json({error:"Invalid request origin."},403);
+    const session=await unseal(cookie(request,COOKIE),env.SESSION_SECRET);
+    if(!session||session.expiresAt<Date.now())return json({error:"Please sign in."},401);
+    try{
+      const role=await getGroupRole(session.userId);
+      if(!role||role.rank<101)return json({error:"Only Junior Manager (rank 101+) and above can record shift attendance."},403);
+      if(!env.DB)return json({error:"Shift database is not connected."},503);
+      const shift=await env.DB.prepare("SELECT id FROM staff_shifts WHERE id=?").bind(shiftAttendanceMatch[1]).first();
+      if(!shift)return json({error:"Shift not found."},404);
+      const body=await request.json(),username=String(body.username||"").trim(),attendance=String(body.attendance||"");
+      if(!/^[A-Za-z0-9_]{3,20}$/.test(username))return json({error:"Enter a valid Roblox username."},400);
+      if(!["present","absent"].includes(attendance))return json({error:"Choose present or absent."},400);
+      const user=await lookupUsername(username);if(!user)return json({error:"Roblox username not found."},404);
+      const memberRole=await getGroupRole(user.id);if(!memberRole||memberRole.rank<3)return json({error:"That account is not a Silvermart staff member."},404);
+      const now=new Date().toISOString();
+      await env.DB.prepare("INSERT INTO staff_shift_attendance (id,shift_id,staff_user_id,staff_username,attendance,recorded_by_user_id,recorded_by_username,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(shift_id,staff_user_id) DO UPDATE SET staff_username=excluded.staff_username,attendance=excluded.attendance,recorded_by_user_id=excluded.recorded_by_user_id,recorded_by_username=excluded.recorded_by_username,updated_at=excluded.updated_at")
+        .bind(randomToken(18),shiftAttendanceMatch[1],String(user.id),user.name,attendance,session.userId,session.username,now,now).run();
+      await env.DB.prepare("INSERT INTO staff_shift_activity (id,shift_id,event,details,actor_user_id,actor_username,actor_role,created_at) VALUES (?,?,?,?,?,?,?,?)")
+        .bind(randomToken(18),shiftAttendanceMatch[1],"attendance","Marked "+user.name+" as "+attendance+".",session.userId,session.username,role.name,now).run();
+      return json({ok:true,username:user.name});
+    }catch(error){return json({error:error.message||"Could not save shift attendance."},503);}
+  }
+  const shiftStatusMatch=url.pathname.match(/^\/api\/shifts\/([A-Za-z0-9_-]+)\/status$/);
+  if(shiftStatusMatch&&request.method==="POST"){
+    if(!sameOrigin(request,url))return json({error:"Invalid request origin."},403);
+    const session=await unseal(cookie(request,COOKIE),env.SESSION_SECRET);
+    if(!session||session.expiresAt<Date.now())return json({error:"Please sign in."},401);
+    try{
+      const role=await getGroupRole(session.userId);
+      if(!role||role.rank<101)return json({error:"Only Junior Manager (rank 101+) and above can manage staff shifts."},403);
+      if(!env.DB)return json({error:"Shift database is not connected."},503);
+      const body=await request.json(),status=String(body.status||"");
+      if(!["active","completed","cancelled"].includes(status))return json({error:"Choose a valid shift status."},400);
+      const id=shiftStatusMatch[1],now=new Date().toISOString();
+      const existing=await env.DB.prepare("SELECT status FROM staff_shifts WHERE id=?").bind(id).first();
+      if(!existing)return json({error:"Shift not found."},404);
+      if(!["scheduled","active"].includes(existing.status))return json({error:"This shift is already closed."},409);
+      const startedAt=status==="active"?now:null,endedAt=["completed","cancelled"].includes(status)?now:null;
+      const result=await env.DB.prepare("UPDATE staff_shifts SET status=?,started_at=COALESCE(started_at,?),ended_at=? WHERE id=? AND status IN ('scheduled','active')").bind(status,startedAt,endedAt,id).run();
+      if(!result.meta?.changes)return json({error:"Shift status was already changed. Refresh and try again."},409);
+      await env.DB.prepare("INSERT INTO staff_shift_activity (id,shift_id,event,details,actor_user_id,actor_username,actor_role,created_at) VALUES (?,?,?,?,?,?,?,?)")
+        .bind(randomToken(18),id,"shift_status","Changed shift status to "+status+".",session.userId,session.username,role.name,now).run();
+      return json({ok:true,status});
+    }catch(error){return json({error:error.message||"Could not update shift status."},503);}
+  }
+
   if (url.pathname === "/api/sessions" && request.method === "GET") {
     const session = await unseal(cookie(request,COOKIE),env.SESSION_SECRET);
     if (!session || session.expiresAt < Date.now()) return json({error:"Please sign in to view training sessions."},401);
