@@ -13,6 +13,7 @@ function show(page){
   const ids=[".notice",".stats",".columns",".activity"];
   let box=document.getElementById("placeholder");if(box)box.remove();
   document.getElementById("logbook-view").hidden=page!=="logbook";
+  document.getElementById("moderation-view").hidden=page!=="moderation";
   document.getElementById("ranking-view").hidden=page!=="ranking";
   document.getElementById("sessions-view").hidden=page!=="sessions";
   document.getElementById("shifts-view").hidden=page!=="shifts";
@@ -33,6 +34,7 @@ function show(page){
     else if(page==="qualifications")loadQualifications();
     else if(page==="quotas")loadQuotas();
     else if(page==="logbook")loadLogbook();
+    else if(page==="moderation")loadModeration();
     else{
       box=document.createElement("div");box.id="placeholder";box.className="placeholder";
       box.textContent=p[0]+" — "+p[1]+" This section will be enabled as its secure backend is implemented.";
@@ -359,6 +361,58 @@ document.getElementById("session-status-filter").addEventListener("change",event
 document.getElementById("session-search").addEventListener("input",event=>{sessionSearchTerm=event.target.value.trim().toLowerCase();loadSessions()});
 
 
+let moderationCases=[],moderationCanResolve=false;
+async function loadModeration(){
+  const box=document.getElementById("moderation-cases"),denied=document.getElementById("moderation-denied"),workspace=document.getElementById("moderation-workspace");
+  const permitted=!!(currentUser&&currentUser.rank>=101);
+  denied.hidden=permitted;workspace.hidden=!permitted;
+  if(!permitted){box.textContent="Sign in with a Junior Manager (rank 101+) or higher account to access moderation.";return}
+  box.textContent="Loading moderation cases…";
+  try{
+    const response=await fetch("/api/moderation",{credentials:"same-origin",headers:{Accept:"application/json"}});
+    const data=await response.json();if(!response.ok)throw new Error(data.error||"Could not load moderation cases.");
+    moderationCases=data.cases||[];moderationCanResolve=!!data.canResolve;renderModeration();
+  }catch(error){box.textContent=error.message}
+}
+function renderModeration(){
+  const box=document.getElementById("moderation-cases"),summary=document.getElementById("moderation-summary");
+  const query=document.getElementById("moderation-search").value.trim().toLowerCase(),filter=document.getElementById("moderation-filter").value;
+  const rows=moderationCases.filter(item=>(filter==="all"||item.status===filter)&&[item.target_username,item.action,item.reason,item.created_by_username].join(" ").toLowerCase().includes(query));
+  summary.textContent=rows.length+" cases shown · "+moderationCases.length+" total";
+  box.replaceChildren();
+  if(!rows.length){box.textContent="No moderation cases match this search.";return}
+  rows.forEach(item=>{
+    const row=document.createElement("div");row.className="ranking-record";
+    const details=document.createElement("div");details.className="ranking-record-details";
+    const title=document.createElement("b");title.textContent=item.target_username+" · "+item.action.replaceAll("_"," ").toUpperCase();
+    const meta=document.createElement("small");meta.textContent=item.reason+" · Recorded by "+item.created_by_username+" ("+item.created_by_role+") · "+new Date(item.created_at).toLocaleString();
+    const status=document.createElement("span");status.className="ranking-status "+(item.status==="resolved"?"completed":"scheduled");status.textContent=item.status.toUpperCase();
+    details.append(title,meta,status);
+    if(item.evidence_url){const evidence=document.createElement("a");evidence.href=item.evidence_url;evidence.target="_blank";evidence.rel="noopener noreferrer";evidence.className="profile-link";evidence.textContent="Open evidence link";details.append(evidence)}
+    if(item.resolution_note){const resolution=document.createElement("small");resolution.textContent="Resolution: "+item.resolution_note+" · "+item.resolved_by_username+" · "+new Date(item.resolved_at).toLocaleString();details.append(resolution)}
+    row.append(details);
+    if(item.status==="open"&&moderationCanResolve){
+      const actions=document.createElement("div");actions.className="ranking-actions";
+      const resolve=document.createElement("button");resolve.type="button";resolve.className="ranking-decision";resolve.textContent="Resolve case";
+      resolve.addEventListener("click",async()=>{const note=window.prompt("Optional resolution note:","");if(note===null)return;resolve.disabled=true;try{await postJSON("/api/moderation/"+encodeURIComponent(item.id)+"/resolve",{note});document.getElementById("moderation-message").textContent="Case resolved.";await loadModeration()}catch(error){document.getElementById("moderation-message").textContent=error.message;resolve.disabled=false}});
+      actions.append(resolve);row.append(actions);
+    }
+    box.append(row);
+  });
+}
+document.getElementById("moderation-form").addEventListener("submit",async event=>{
+  event.preventDefault();const button=document.getElementById("moderation-submit"),message=document.getElementById("moderation-message");
+  button.disabled=true;message.textContent="Saving moderation record…";
+  try{
+    await postJSON("/api/moderation",{username:document.getElementById("moderation-user").value.trim(),action:document.getElementById("moderation-action").value,reason:document.getElementById("moderation-reason").value.trim(),evidenceUrl:document.getElementById("moderation-evidence").value.trim()});
+    event.target.reset();message.textContent="Moderation record saved.";await loadModeration();
+  }catch(error){message.textContent=error.message}
+  finally{button.disabled=false}
+});
+document.getElementById("refresh-moderation").addEventListener("click",loadModeration);
+document.getElementById("moderation-search").addEventListener("input",renderModeration);
+document.getElementById("moderation-filter").addEventListener("change",renderModeration);
+
 let logbookEntries=[];
 async function loadLogbook(){
   const box=document.getElementById("logbook-records"),summary=document.getElementById("logbook-summary");
@@ -478,7 +532,7 @@ document.getElementById("confirm-verification").addEventListener("click",async()
 async function loadAccount(){
   const login=document.getElementById("login-link"), signed=document.getElementById("signed-in"), avatar=document.getElementById("avatar"), logout=document.getElementById("logout"), notice=document.getElementById("setup-notice");
   try{const response=await fetch("/api/me",{credentials:"same-origin",headers:{Accept:"application/json"}});const data=await response.json();
-    if(data.authenticated&&data.user){currentUser=data.user;if(location.hash==="#ranking")loadRankingWorkspace();if(location.hash==="#sessions")loadSessions();if(location.hash==="#shifts")loadShifts();if(location.hash==="#quotas")loadQuotas();login.hidden=true;signed.hidden=false;logout.hidden=false;signed.textContent=data.user.displayName+" · "+data.user.roleName;avatar.textContent=(data.user.displayName||"SM").slice(0,2).toUpperCase();if(notice){notice.querySelector("b").textContent="Signed in successfully";notice.querySelector("p").textContent="Welcome, "+data.user.displayName+". Your Silvermart role is "+data.user.roleName+" (rank "+data.user.rank+")."}}
+    if(data.authenticated&&data.user){currentUser=data.user;if(location.hash==="#ranking")loadRankingWorkspace();if(location.hash==="#sessions")loadSessions();if(location.hash==="#shifts")loadShifts();if(location.hash==="#quotas")loadQuotas();if(location.hash==="#moderation")loadModeration();login.hidden=true;signed.hidden=false;logout.hidden=false;signed.textContent=data.user.displayName+" · "+data.user.roleName;avatar.textContent=(data.user.displayName||"SM").slice(0,2).toUpperCase();if(notice){notice.querySelector("b").textContent="Signed in successfully";notice.querySelector("p").textContent="Welcome, "+data.user.displayName+". Your Silvermart role is "+data.user.roleName+" (rank "+data.user.rank+")."}}
   }catch(error){console.warn("Account status unavailable",error)}
 }
 document.getElementById("logout").addEventListener("click",async()=>{await fetch("/auth/logout",{method:"POST",credentials:"same-origin"});location.reload()});
