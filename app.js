@@ -539,8 +539,13 @@ async function loadAccount(){
   }catch(error){console.warn("Account status unavailable",error)}
   if(!currentUser)renderSettings();
 }
+
+async function loadPermissions(){const message=document.getElementById("permissions-message"),button=document.getElementById("save-permissions");try{const response=await fetch("/api/permissions",{credentials:"same-origin",headers:{Accept:"application/json"}}),data=await response.json();if(!response.ok)throw new Error(data.error||"Could not load permissions.");document.querySelectorAll("[data-permission]").forEach(input=>{input.value=String(data.permissions[input.dataset.permission]??input.value);input.disabled=!data.canManage;});button.hidden=!data.canManage;document.getElementById("permissions-access-note").textContent=data.canManage?"You can edit these thresholds. The server enforces every saved permission.":"Read-only: ranks 254 and above can change permissions.";}catch(error){message.textContent=error.message;button.disabled=true;}}
+document.getElementById("save-permissions").addEventListener("click",async()=>{const button=document.getElementById("save-permissions"),message=document.getElementById("permissions-message"),permissions={};document.querySelectorAll("[data-permission]").forEach(input=>permissions[input.dataset.permission]=Number(input.value));if(Object.values(permissions).some(v=>!Number.isInteger(v)||v<1||v>255)){message.textContent="Enter a whole-number rank from 1 to 255 for every action.";return;}button.disabled=true;message.textContent="Saving permissions…";try{const response=await fetch("/api/permissions",{method:"PUT",credentials:"same-origin",headers:{"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify({permissions})}),data=await response.json();if(!response.ok)throw new Error(data.error||"Could not save permissions.");message.textContent="Permissions saved successfully.";}catch(error){message.textContent=error.message;}finally{button.disabled=false;}});
+
 function renderSettings(){
   const signed=!!currentUser;
+  if(signed&&Number(currentUser.rank)>=250&&location.hash==="#settings")loadPermissions();
   const allowed=!!(currentUser&&Number(currentUser.rank)>=250);
   const settingsLink=document.querySelector('[data-page="settings"]');
   if(settingsLink)settingsLink.hidden=!allowed;
