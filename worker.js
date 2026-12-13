@@ -282,6 +282,26 @@ async function handle(request, env) {
     }catch(error){return json({error:error.message||"Could not update shift status."},503);}
   }
 
+  const shiftDeleteMatch=url.pathname.match(/^\/api\/shifts\/([A-Za-z0-9_-]+)$/);
+  if(shiftDeleteMatch&&request.method==="DELETE"){
+    if(!sameOrigin(request,url))return json({error:"Invalid request origin."},403);
+    const session=await unseal(cookie(request,COOKIE),env.SESSION_SECRET);
+    if(!session||session.expiresAt<Date.now())return json({error:"Please sign in."},401);
+    try{
+      const role=await getGroupRole(session.userId);
+      if(!role||role.rank<101)return json({error:"Only Junior Manager (rank 101+) and above can delete staff shifts."},403);
+      if(!env.DB)return json({error:"Shift database is not connected."},503);
+      const id=shiftDeleteMatch[1];
+      const existing=await env.DB.prepare("SELECT id FROM staff_shifts WHERE id=?").bind(id).first();
+      if(!existing)return json({error:"Shift not found."},404);
+      await env.DB.prepare("DELETE FROM staff_shift_attendance WHERE shift_id=?").bind(id).run();
+      await env.DB.prepare("DELETE FROM staff_shift_activity WHERE shift_id=?").bind(id).run();
+      const deleted=await env.DB.prepare("DELETE FROM staff_shifts WHERE id=?").bind(id).run();
+      if(!deleted.meta?.changes)return json({error:"Shift could not be deleted. Refresh and try again."},409);
+      return json({ok:true});
+    }catch(error){return json({error:error.message||"Could not delete the staff shift."},503);}
+  }
+
   if (url.pathname === "/api/sessions" && request.method === "GET") {
     const session = await unseal(cookie(request,COOKIE),env.SESSION_SECRET);
     if (!session || session.expiresAt < Date.now()) return json({error:"Please sign in to view training sessions."},401);
