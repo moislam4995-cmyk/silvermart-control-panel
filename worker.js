@@ -50,6 +50,11 @@ function clearCookie(name) {
 function json(data, status=200, headers={}) {
   return new Response(JSON.stringify(data), {status, headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store",...headers}});
 }
+
+const DEFAULT_PERMISSION_RANKS = {"ranking_view":51,"ranking_request":51,"ranking_decide":151,"moderation_view":51,"moderation_create":51,"moderation_resolve":151,"sessions_manage":101,"sessions_delete":240,"shifts_manage":101};
+async function getPermissionRanks(env) { const ranks={...DEFAULT_PERMISSION_RANKS}; if(!env.DB)return ranks; try{const rows=await env.DB.prepare("SELECT permission_key,min_rank FROM access_permissions").all();for(const row of rows.results||[])if(Object.prototype.hasOwnProperty.call(ranks,row.permission_key))ranks[row.permission_key]=Number(row.min_rank);}catch{} return ranks; }
+async function meetsPermission(env,key,rank){const ranks=await getPermissionRanks(env);return Number(rank)>=Number(ranks[key]??DEFAULT_PERMISSION_RANKS[key]);}
+
 async function getGroupRole(userId) {
   const response = await fetch("https://groups.roblox.com/v2/users/" + encodeURIComponent(userId) + "/groups/roles", {headers:{"Accept":"application/json"}});
   if (!response.ok) throw new Error("Roblox group lookup failed");
@@ -244,7 +249,7 @@ async function handle(request, env) {
     if (!session || session.expiresAt < Date.now()) return json({error:"Please sign in."},401);
     try {
       const role = await getGroupRole(session.userId);
-      if (!role || role.rank < 101) return json({error:"Only Junior Manager (rank 101+) and above can schedule staff shifts."},403);
+      if(!role||!(await meetsPermission(env,"shifts_manage",role.rank)))return json({error:"Your rank cannot schedule staff shifts."},403);
       if (!env.DB) return json({error:"Shift database is not connected. Run shifts-schema.sql in D1."},503);
       const body = await request.json();
       const title=String(body.title||"").trim().slice(0,70), scheduledAt=String(body.scheduledAt||"");
@@ -299,7 +304,7 @@ async function handle(request, env) {
     if(!session||session.expiresAt<Date.now())return json({error:"Please sign in."},401);
     try{
       const role=await getGroupRole(session.userId);
-      if(!role||role.rank<101)return json({error:"Only Junior Manager (rank 101+) and above can record shift attendance."},403);
+      if(!role||!(await meetsPermission(env,"shifts_manage",role.rank)))return json({error:"Your rank cannot record shift attendance."},403);
       if(!env.DB)return json({error:"Shift database is not connected."},503);
       const shift=await env.DB.prepare("SELECT id FROM staff_shifts WHERE id=?").bind(shiftAttendanceMatch[1]).first();
       if(!shift)return json({error:"Shift not found."},404);
@@ -323,7 +328,7 @@ async function handle(request, env) {
     if(!session||session.expiresAt<Date.now())return json({error:"Please sign in."},401);
     try{
       const role=await getGroupRole(session.userId);
-      if(!role||role.rank<101)return json({error:"Only Junior Manager (rank 101+) and above can manage staff shifts."},403);
+      if(!role||!(await meetsPermission(env,"shifts_manage",role.rank)))return json({error:"Your rank cannot manage staff shifts."},403);
       if(!env.DB)return json({error:"Shift database is not connected."},503);
       const body=await request.json(),status=String(body.status||"");
       if(!["active","completed","cancelled"].includes(status))return json({error:"Choose a valid shift status."},400);
@@ -347,7 +352,7 @@ async function handle(request, env) {
     if(!session||session.expiresAt<Date.now())return json({error:"Please sign in."},401);
     try{
       const role=await getGroupRole(session.userId);
-      if(!role||role.rank<101)return json({error:"Only Junior Manager (rank 101+) and above can delete staff shifts."},403);
+      if(!role||!(await meetsPermission(env,"shifts_manage",role.rank)))return json({error:"Your rank cannot delete staff shifts."},403);
       if(!env.DB)return json({error:"Shift database is not connected."},503);
       const id=shiftDeleteMatch[1];
       const existing=await env.DB.prepare("SELECT id FROM staff_shifts WHERE id=?").bind(id).first();
@@ -375,7 +380,7 @@ async function handle(request, env) {
     if (!session || session.expiresAt < Date.now()) return json({error:"Please sign in."},401);
     try {
       const role = await getGroupRole(session.userId);
-      if (!role || role.rank < 101) return json({error:"Only Junior Manager (rank 101+) and above can schedule training sessions."},403);
+      if(!role||!(await meetsPermission(env,"sessions_manage",role.rank)))return json({error:"Your rank cannot schedule training sessions."},403);
       if (!env.DB) return json({error:"Training database is not connected. Add the sessions tables to the D1 database."},503);
       const body = await request.json();
       const title = String(body.title||"").trim().slice(0,70), track = String(body.track||"");
@@ -417,7 +422,7 @@ async function handle(request, env) {
     if (!session || session.expiresAt < Date.now()) return json({error:"Please sign in."},401);
     try {
       const role = await getGroupRole(session.userId);
-      if (!role || role.rank < 101) return json({error:"Only Junior Manager (rank 101+) and above can record attendance."},403);
+      if(!role||!(await meetsPermission(env,"sessions_manage",role.rank)))return json({error:"Your rank cannot record attendance."},403);
       if (!env.DB) return json({error:"Training database is not connected."},503);
       const sessionRow = await env.DB.prepare("SELECT id FROM training_sessions WHERE id=?").bind(attendanceMatch[1]).first();
       if (!sessionRow) return json({error:"Training session not found."},404);
@@ -445,7 +450,7 @@ async function handle(request, env) {
     if (!session || session.expiresAt < Date.now()) return json({error:"Please sign in."},401);
     try {
       const role = await getGroupRole(session.userId);
-      if (!role || role.rank < 240) return json({error:"Only Silvermart rank 240 and above can delete training sessions."},403);
+      if(!role||!(await meetsPermission(env,"sessions_delete",role.rank)))return json({error:"Your rank cannot delete training sessions."},403);
       if (!env.DB) return json({error:"Training database is not connected."},503);
       const id = sessionDeleteMatch[1];
       const existing = await env.DB.prepare("SELECT id FROM training_sessions WHERE id=?").bind(id).first();
@@ -463,7 +468,7 @@ async function handle(request, env) {
     if (!session || session.expiresAt < Date.now()) return json({error:"Please sign in."},401);
     try {
       const role = await getGroupRole(session.userId);
-      if (!role || role.rank < 101) return json({error:"Only Junior Manager (rank 101+) and above can update training server status."},403);
+      if(!role||!(await meetsPermission(env,"sessions_manage",role.rank)))return json({error:"Your rank cannot update training server status."},403);
       if (!env.DB) return json({error:"Training database is not connected."},503);
       const body = await request.json(), serverStatus = String(body.serverStatus||"");
       if (!["opened","locked","delayed"].includes(serverStatus)) return json({error:"Choose Server Opened, Server Locked or Delayed."},400);
@@ -482,7 +487,7 @@ async function handle(request, env) {
     if (!session || session.expiresAt < Date.now()) return json({error:"Please sign in."},401);
     try {
       const role = await getGroupRole(session.userId);
-      if (!role || role.rank < 101) return json({error:"Only Junior Manager (rank 101+) and above can manage training sessions."},403);
+      if(!role||!(await meetsPermission(env,"sessions_manage",role.rank)))return json({error:"Your rank cannot manage training sessions."},403);
       if (!env.DB) return json({error:"Training database is not connected."},503);
       const body = await request.json(), status = String(body.status||"");
       if (!["active","completed","cancelled"].includes(status)) return json({error:"Invalid session status."},400);
@@ -499,7 +504,7 @@ async function handle(request, env) {
     if (!session || session.expiresAt < Date.now()) return json({error:"Please sign in."},401);
     try {
       const role = await getGroupRole(session.userId);
-      if (!role || role.rank < 51) return json({error:"HR Officer rank or above is required."},403);
+      if(!role||!(await meetsPermission(env,"ranking_view",role.rank)))return json({error:"Your rank cannot view ranking requests."},403);
       if (!env.DB) return json({error:"Ranking database is not connected yet. Connect a Cloudflare D1 database binding named DB."},503);
       const requests = await env.DB.prepare("SELECT * FROM ranking_requests ORDER BY created_at DESC LIMIT 100").all();
       const audit = await env.DB.prepare("SELECT * FROM ranking_audit ORDER BY created_at DESC LIMIT 100").all();
@@ -512,7 +517,7 @@ async function handle(request, env) {
     if (!session || session.expiresAt < Date.now()) return json({error:"Please sign in."},401);
     try {
       const role = await getGroupRole(session.userId);
-      if (!role || role.rank < 51) return json({error:"HR Officer rank or above is required."},403);
+      if (!role || !(await meetsPermission(env,"ranking_request",role.rank))) return json({error:"Your rank cannot submit ranking requests."},403);
       if (!env.DB) return json({error:"Ranking database is not connected yet. Connect a Cloudflare D1 database binding named DB."},503);
       const body = await request.json(), targetUserId = String(body.targetUserId||"").trim(), targetRank = Number(body.targetRank);
       if (!/^\d{1,20}$/.test(targetUserId)) return json({error:"Select a valid group member."},400);
@@ -537,7 +542,7 @@ async function handle(request, env) {
     if (!session || session.expiresAt < Date.now()) return json({error:"Please sign in."},401);
     try {
       const role = await getGroupRole(session.userId);
-      if (!role || role.rank <= 150) return json({error:"HR Officer rank or above is required."},403);
+      if(!role||!(await meetsPermission(env,"ranking_decide",role.rank)))return json({error:"Your rank cannot decide ranking requests."},403);
       if (!env.DB) return json({error:"Ranking database is not connected yet. Connect a Cloudflare D1 database binding named DB."},503);
       const body = await request.json(), decision = String(body.decision||"");
       if (!["approved","rejected"].includes(decision)) return json({error:"Choose approve or reject."},400);
@@ -559,10 +564,10 @@ async function handle(request, env) {
     if (!session || session.expiresAt < Date.now()) return json({error:"Please sign in to view moderation records."},401);
     try {
       const role = await getGroupRole(session.userId);
-      if (!role || role.rank < 51) return json({error:"Only Junior Supervisor (rank 51+) and above can view moderation records."},403);
+      if(!role||!(await meetsPermission(env,"moderation_view",role.rank)))return json({error:"Your rank cannot view moderation records."},403);
       if (!env.DB) return json({error:"Moderation database is not connected. Run moderation-schema.sql in D1."},503);
       const rows = await env.DB.prepare("SELECT * FROM moderation_cases ORDER BY created_at DESC LIMIT 300").all();
-      return json({cases:rows.results||[],canResolve:role.rank>=151});
+      const policy=await getPermissionRanks(env); return json({cases:rows.results||[],canResolve:role.rank>=policy.moderation_resolve});
     } catch (error) { return json({error:error.message||"Could not load moderation records."},503); }
   }
   if (url.pathname === "/api/moderation" && request.method === "POST") {
@@ -571,7 +576,7 @@ async function handle(request, env) {
     if (!session || session.expiresAt < Date.now()) return json({error:"Please sign in."},401);
     try {
       const role = await getGroupRole(session.userId);
-      if (!role || role.rank < 51) return json({error:"Only Junior Supervisor (rank 51+) and above can create moderation records."},403);
+      if(!role||!(await meetsPermission(env,"moderation_create",role.rank)))return json({error:"Your rank cannot create moderation records."},403);
       if (!env.DB) return json({error:"Moderation database is not connected. Run moderation-schema.sql in D1."},503);
       const body = await request.json();
       const username=String(body.username||"").trim(), action=String(body.action||""), reason=String(body.reason||"").trim().slice(0,1000);
@@ -606,7 +611,7 @@ async function handle(request, env) {
     if (!session || session.expiresAt<Date.now()) return json({error:"Please sign in."},401);
     try {
       const role=await getGroupRole(session.userId);
-      if (!role || role.rank<151) return json({error:"Only Human Resources Officer (rank 151+) and above can resolve moderation cases."},403);
+      if(!role||!(await meetsPermission(env,"moderation_resolve",role.rank)))return json({error:"Your rank cannot resolve moderation cases."},403);
       if (!env.DB) return json({error:"Moderation database is not connected."},503);
       const body=await request.json(),note=String(body.note||"").trim().slice(0,500),id=moderationResolveMatch[1];
       const existing=await env.DB.prepare("SELECT id,status,target_username,action,reason,evidence_url FROM moderation_cases WHERE id=?").bind(id).first();
@@ -645,6 +650,21 @@ async function handle(request, env) {
       ].sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at))).slice(0,200);
       return json({entries});
     } catch (error) { return json({error:error.message||"Could not load the management logbook."},503); }
+  }
+
+
+  if(url.pathname==="/api/permissions"&&request.method==="GET"){
+    const session=await unseal(cookie(request,COOKIE),env.SESSION_SECRET);if(!session||session.expiresAt<Date.now())return json({error:"Please sign in."},401);
+    const role=await getGroupRole(session.userId);if(!role||role.rank<250)return json({error:"Settings are available only to ranks 250 and above."},403);
+    if(!env.DB)return json({error:"Permissions database is not connected. Run permissions-schema.sql in D1."},503);
+    return json({permissions:await getPermissionRanks(env),canManage:role.rank>=254});
+  }
+  if(url.pathname==="/api/permissions"&&request.method==="PUT"){
+    if(!sameOrigin(request,url))return json({error:"Invalid request origin."},403);
+    const session=await unseal(cookie(request,COOKIE),env.SESSION_SECRET);if(!session||session.expiresAt<Date.now())return json({error:"Please sign in."},401);
+    const role=await getGroupRole(session.userId);if(!role||role.rank<254)return json({error:"Only ranks 254 and above can change permissions."},403);
+    if(!env.DB)return json({error:"Permissions database is not connected. Run permissions-schema.sql in D1."},503);
+    try{const body=await request.json(),values=body.permissions||{},keys=Object.keys(DEFAULT_PERMISSION_RANKS);if(!values||typeof values!=="object"||Array.isArray(values)||keys.some(k=>!Number.isInteger(Number(values[k]))||Number(values[k])<1||Number(values[k])>255))return json({error:"Set every minimum rank to a whole number from 1 to 255."},400);const now=new Date().toISOString();await env.DB.batch(keys.map(k=>env.DB.prepare("INSERT INTO access_permissions(permission_key,min_rank,updated_by_user_id,updated_by_username,updated_at) VALUES(?,?,?,?,?) ON CONFLICT(permission_key) DO UPDATE SET min_rank=excluded.min_rank,updated_by_user_id=excluded.updated_by_user_id,updated_by_username=excluded.updated_by_username,updated_at=excluded.updated_at").bind(k,Number(values[k]),session.userId,session.username,now)));return json({ok:true,permissions:await getPermissionRanks(env)});}catch(error){return json({error:error.message||"Could not save permissions."},503);}
   }
 
   if (url.pathname === "/api/me" && request.method === "GET") {
