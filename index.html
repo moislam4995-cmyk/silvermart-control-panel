@@ -75,6 +75,34 @@
           <p class="member-footnote">Hosts can record each Silvermart trainee as present or absent and save a pending, passed or failed result. Records are stored on this website; Roblox teleporting and automatic rank changes are not connected.</p>
         </div>
       </section>
+      <section id="shifts-view" class="sessions-view" hidden>
+        <div id="shifts-access-denied" class="ranking-notice" hidden>
+          <b>Staff shift access</b><p>Sign in with a Silvermart account to view shifts. Junior Manager (rank 101+) and above can schedule shifts and manage attendance.</p>
+        </div>
+        <div class="panel sessions-panel">
+          <div class="panel-title"><div><h2>Schedule a staff shift</h2><p>Assign a Silvermart host and optional co-host.</p></div><small>JUNIOR MANAGER AND ABOVE</small></div>
+          <form id="shift-form">
+            <label for="shift-title">Shift name</label>
+            <input id="shift-title" maxlength="70" required placeholder="e.g. General Store Shift">
+            <label for="shift-start">Date and time</label>
+            <input id="shift-start" type="datetime-local" required>
+            <label for="shift-host">Host Roblox username</label>
+            <input id="shift-host" maxlength="20" required placeholder="Host username">
+            <label for="shift-cohost">Co-host username (optional)</label>
+            <input id="shift-cohost" maxlength="20" placeholder="Co-host username">
+            <label for="shift-notes">Shift notes (optional)</label>
+            <textarea id="shift-notes" maxlength="500" rows="3" placeholder="Shift instructions or details"></textarea>
+            <button id="shift-submit" class="primary" type="submit">Schedule shift</button>
+            <p id="shift-message" class="ranking-message" role="status"></p>
+          </form>
+        </div>
+        <div class="panel sessions-panel">
+          <div class="panel-title"><div><h2>Shift schedule</h2><p>Manage upcoming and previous staff shifts.</p></div><button id="refresh-shifts" class="ranking-decision" type="button">Refresh</button></div>
+          <div class="session-filters"><label for="shift-status-filter">Filter status</label><select id="shift-status-filter"><option value="all">All shifts</option><option value="scheduled">Scheduled</option><option value="active">Active</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option></select><label for="shift-search">Search shifts</label><input id="shift-search" type="search" placeholder="Search shift, host or co-host…"></div>
+          <div id="shifts-list" class="ranking-records">Loading shifts…</div>
+        </div>
+        <p class="member-footnote">Shift records and attendance are stored in the Silvermart website database. This does not automatically launch or join Roblox servers.</p>
+      </section>
       <section id="qualifications-view" class="ranking-view" hidden>
         <div class="panel ranking-panel">
           <div class="panel-title"><div><h2>Trainee training history</h2><p>Review attendance and outcomes recorded for Silvermart training sessions.</p></div></div>
