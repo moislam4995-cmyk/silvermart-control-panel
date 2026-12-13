@@ -364,9 +364,9 @@ document.getElementById("session-search").addEventListener("input",event=>{sessi
 let moderationCases=[],moderationCanResolve=false;
 async function loadModeration(){
   const box=document.getElementById("moderation-cases"),denied=document.getElementById("moderation-denied"),workspace=document.getElementById("moderation-workspace");
-  const permitted=!!(currentUser&&currentUser.rank>=101);
+  const permitted=!!(currentUser&&currentUser.rank>=51);
   denied.hidden=permitted;workspace.hidden=!permitted;
-  if(!permitted){box.textContent="Sign in with a Junior Manager (rank 101+) or higher account to access moderation.";return}
+  if(!permitted){box.textContent="Sign in with a Junior Supervisor (rank 51+) or higher account to access moderation.";return}
   box.textContent="Loading moderation cases…";
   try{
     const response=await fetch("/api/moderation",{credentials:"same-origin",headers:{Accept:"application/json"}});
