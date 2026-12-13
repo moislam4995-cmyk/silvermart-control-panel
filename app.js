@@ -1,4 +1,4 @@
-const pages={overview:["Overview","Your Silvermart operations at a glance."],members:["Members","Search and review Silvermart group members."],sessions:["Training sessions","Schedule sessions, assign trainers and record trainee outcomes."],qualifications:["Training qualifications","Search trainee training history and review recorded outcomes."],shifts:["Shifts","Manage store shifts, hosts and attendance."],activity:["Activity","Review staff activity reported by connected Roblox experiences."],ranking:["Ranking","Review promotion requests and ranking history."],moderation:["Moderation","Manage staff cases, warnings and moderation records."],logbook:["Logbook","Search the audit trail for staff and management actions."],reports:["Reports","Prepare operational and session reports."],integrations:["Integrations","Connect Roblox, Discord webhooks and Trello securely."],settings:["Settings","Configure roles, permissions and workspace preferences."]};
+const pages={overview:["Overview","Your Silvermart operations at a glance."],members:["Members","Search and review Silvermart group members."],sessions:["Training sessions","Schedule sessions, assign trainers and record trainee outcomes."],qualifications:["Training qualifications","Search trainee training history and review recorded outcomes."],shifts:["Shifts","Manage store shifts, hosts and attendance."],activity:["Activity","Review staff activity reported by connected Roblox experiences."],ranking:["Ranking","Review promotion requests and ranking history."],quotas:["Staff quotas","Track weekly shift attendance against staff targets."],moderation:["Moderation","Manage staff cases, warnings and moderation records."],logbook:["Logbook","Search the audit trail for staff and management actions."],reports:["Reports","Prepare operational and session reports."],integrations:["Integrations","Connect Roblox, Discord webhooks and Trello securely."],settings:["Settings","Configure roles, permissions and workspace preferences."]};
 const nav=[...document.querySelectorAll("[data-page]")];
 let members=[],memberCursor=null,membersLoaded=false,currentUser=null;
 const plannedRanks=[
@@ -16,6 +16,7 @@ function show(page){
   document.getElementById("sessions-view").hidden=page!=="sessions";
   document.getElementById("shifts-view").hidden=page!=="shifts";
   document.getElementById("qualifications-view").hidden=page!=="qualifications";
+  document.getElementById("quotas-view").hidden=page!=="quotas";
   if(page==="overview"){
     ids.forEach(s=>document.querySelector(s).hidden=false);
     document.getElementById("members-view").hidden=true;
@@ -29,6 +30,7 @@ function show(page){
     else if(page==="sessions")loadSessions();
     else if(page==="shifts")loadShifts();
     else if(page==="qualifications")loadQualifications();
+    else if(page==="quotas")loadQuotas();
     else{
       box=document.createElement("div");box.id="placeholder";box.className="placeholder";
       box.textContent=p[0]+" — "+p[1]+" This section will be enabled as its secure backend is implemented.";
@@ -182,6 +184,45 @@ async function loadShifts(){
     });
   }catch(error){box.textContent=error.message}
 }
+
+async function loadQuotas(){
+  const box=document.getElementById("quota-records"),summary=document.getElementById("quota-summary"),form=document.getElementById("quota-settings-form");
+  const canManage=!!(currentUser&&currentUser.canHostSessions);
+  document.getElementById("quotas-access").hidden=!!currentUser;
+  form.querySelectorAll("input,button").forEach(el=>el.disabled=!canManage);
+  box.textContent="Loading weekly quota progress…";summary.textContent="";
+  try{
+    const response=await fetch("/api/quotas",{credentials:"same-origin",headers:{Accept:"application/json"}});
+    const data=await response.json();if(!response.ok)throw new Error(data.error||"Could not load weekly quotas.");
+    document.getElementById("quota-target").value=data.target;
+    const query=document.getElementById("quota-search").value.trim().toLowerCase(),filter=document.getElementById("quota-filter").value,target=Number(data.target);
+    const records=(data.members||[]).map(member=>({...member,attended:Number(member.attended||0),met:Number(member.attended||0)>=target}));
+    const met=records.filter(item=>item.met).length;
+    summary.textContent=records.length+" staff members · "+met+" meeting quota · "+(records.length-met)+" below quota";
+    const filtered=records.filter(item=>(!query||(item.username+" "+item.roleName+" "+item.rank).toLowerCase().includes(query))&&(filter==="all"||(filter==="met"?item.met:!item.met)));
+    box.replaceChildren();
+    if(!filtered.length){box.textContent="No staff members match this filter.";return}
+    filtered.forEach(item=>{
+      const row=document.createElement("div");row.className="ranking-record";
+      const details=document.createElement("div");details.className="ranking-record-details";
+      const name=document.createElement("b");name.textContent=item.username+" · "+item.roleName;
+      const count=document.createElement("small");count.textContent=item.attended+" of "+target+" attended shifts this week · Rank "+item.rank;
+      const status=document.createElement("span");status.className="ranking-status "+(item.met?"completed":"scheduled");status.textContent=item.met?"QUOTA MET":"BELOW QUOTA";
+      details.append(name,count,status);row.append(details);
+      const profile=document.createElement("a");profile.href="https://www.roblox.com/users/"+encodeURIComponent(item.userId)+"/profile";profile.target="_blank";profile.rel="noopener";profile.className="ranking-decision";profile.textContent="Roblox profile";row.append(profile);box.append(row);
+    });
+  }catch(error){box.textContent=error.message;document.getElementById("quota-message").textContent=error.message}
+}
+document.getElementById("quota-settings-form").addEventListener("submit",async event=>{
+  event.preventDefault();const button=document.getElementById("quota-save"),message=document.getElementById("quota-message"),target=Number(document.getElementById("quota-target").value);
+  if(!Number.isInteger(target)||target<1||target>20){message.textContent="Enter a weekly target from 1 to 20.";return}
+  button.disabled=true;message.textContent="Saving weekly target…";
+  try{await postJSON("/api/quotas/settings",{target});message.textContent="Weekly target saved.";await loadQuotas()}
+  catch(error){message.textContent=error.message}
+  finally{button.disabled=!(currentUser&&currentUser.canHostSessions)}
+});
+document.getElementById("quota-search").addEventListener("input",loadQuotas);
+document.getElementById("quota-filter").addEventListener("change",loadQuotas);
 
 async function loadQualifications(){
   const box=document.getElementById("qualification-records"), summary=document.getElementById("qualification-summary");
@@ -417,7 +458,7 @@ document.getElementById("confirm-verification").addEventListener("click",async()
 async function loadAccount(){
   const login=document.getElementById("login-link"), signed=document.getElementById("signed-in"), avatar=document.getElementById("avatar"), logout=document.getElementById("logout"), notice=document.getElementById("setup-notice");
   try{const response=await fetch("/api/me",{credentials:"same-origin",headers:{Accept:"application/json"}});const data=await response.json();
-    if(data.authenticated&&data.user){currentUser=data.user;if(location.hash==="#ranking")loadRankingWorkspace();if(location.hash==="#sessions")loadSessions();if(location.hash==="#shifts")loadShifts();login.hidden=true;signed.hidden=false;logout.hidden=false;signed.textContent=data.user.displayName+" · "+data.user.roleName;avatar.textContent=(data.user.displayName||"SM").slice(0,2).toUpperCase();if(notice){notice.querySelector("b").textContent="Signed in successfully";notice.querySelector("p").textContent="Welcome, "+data.user.displayName+". Your Silvermart role is "+data.user.roleName+" (rank "+data.user.rank+")."}}
+    if(data.authenticated&&data.user){currentUser=data.user;if(location.hash==="#ranking")loadRankingWorkspace();if(location.hash==="#sessions")loadSessions();if(location.hash==="#shifts")loadShifts();if(location.hash==="#quotas")loadQuotas();login.hidden=true;signed.hidden=false;logout.hidden=false;signed.textContent=data.user.displayName+" · "+data.user.roleName;avatar.textContent=(data.user.displayName||"SM").slice(0,2).toUpperCase();if(notice){notice.querySelector("b").textContent="Signed in successfully";notice.querySelector("p").textContent="Welcome, "+data.user.displayName+". Your Silvermart role is "+data.user.roleName+" (rank "+data.user.rank+")."}}
   }catch(error){console.warn("Account status unavailable",error)}
 }
 document.getElementById("logout").addEventListener("click",async()=>{await fetch("/auth/logout",{method:"POST",credentials:"same-origin"});location.reload()});
